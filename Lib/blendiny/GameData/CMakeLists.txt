@@ -10,6 +10,10 @@ target_sources(blendiny-gamedata PRIVATE
 # Each file is keyed by its path in Blendi's repository.
 res_embed_add(blendiny-gamedata
         FILES
+            "${BlendiManhattan_SOURCE_DIR}/data/city.json"
+            "${BlendiManhattan_SOURCE_DIR}/data/relief.bin"
+            "${BlendiManhattan_SOURCE_DIR}/data/soho.json"
+            "${BlendiManhattan_SOURCE_DIR}/data/world-index.json"
             "${BlendiManhattan_SOURCE_DIR}/data/world.pak"
             "${BlendiManhattan_SOURCE_DIR}/LICENSE"
             "${BlendiManhattan_SOURCE_DIR}/NOTICES.md"

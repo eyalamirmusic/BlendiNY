@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 BlendiNY is an unofficial native C++ port of Blendi's browser game Manhattan, on
-eacp, EACPModels and MakeASound. Only the scaffold exists so far. Code style and
-folder structure follow eacp's.
+eacp, EACPModels and MakeASound. So far it has the scaffold and the world data
+loader. Code style and folder structure follow eacp's.
 
 ## Git Rules
 
@@ -40,6 +40,8 @@ ctest --preset debug
 - `Lib/blendiny/GameData/`: the only code that knows where Blendi's data comes
   from. Everything else calls `GameData::get("data/world.pak")`. The files it
   embeds are listed in its `CMakeLists.txt`.
+- `Lib/blendiny/World/`: turns that data into typed structs in world metres:
+  tiles, terrain, shoreline and SoHo. No meshes or rendering.
 - `Apps/BlendiNY/`: the app.
 - `Tests/<Module>/`: one NanoTest suite per module. Cases are named
   `Group/whatItChecks` and open no window.

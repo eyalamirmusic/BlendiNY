@@ -7,9 +7,12 @@
 this repository.
 
 **Built binaries contain Blendi's data.** The build embeds these files, unchanged,
-in the app and in the `GameDataTests` executable:
+in the app and in the test executables:
 
-- `data/world.pak`: the game's packed world data.
+- `data/world.pak` and `data/world-index.json`: the game's packed world data.
+- `data/relief.bin`: ground heights, from New York City and State survey data.
+- `data/city.json` and `data/soho.json`: the shoreline, street names and SoHo
+  buildings, mostly from New York City open data.
 - `LICENSE`, `NOTICES.md` and `ASSET_NOTICES.json`: Blendi's licence and notices,
   so that they travel with the data. The app does not show them yet.
 
