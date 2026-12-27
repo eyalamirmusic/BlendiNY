@@ -60,4 +60,5 @@ its `LICENSE`, `NOTICES.md` and `ASSET_NOTICES.json` for changes that
 
 ## Licences
 
-See [THIRD_PARTY.md](THIRD_PARTY.md) for the terms of Blendi's work and data.
+This project's own code is under the [MIT License](LICENSE). Blendi's work and
+the game data keep their own terms: see [THIRD_PARTY.md](THIRD_PARTY.md).

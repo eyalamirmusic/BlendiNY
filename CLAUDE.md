@@ -65,7 +65,8 @@ on eacp's `EACP_HAS_*` variables, never on a platform test.
 - Code ported from it keeps Blendi's MIT notice. Update `THIRD_PARTY.md` when
   that starts, when the list of embedded files changes, and when the pin in
   `CMake/FindBlendiManhattan.cmake` moves.
-- This project's own licence is undecided: do not add a `LICENSE` file.
+- This project's own code is MIT (`LICENSE`), which does not cover the embedded
+  data.
 - Before writing a helper, check eacp's `Docs/Toolbox.md`. How to use eacp from
   here is its `Docs/Consuming.md`.
 
