@@ -1,6 +1,13 @@
 #pragma once
 
+#include "Amenity.h"
+#include "Furniture.h"
 #include "Points.h"
+#include "RoadMarking.h"
+#include "SidewalkSection.h"
+#include "StreetSegment.h"
+#include "TrafficLane.h"
+#include "Tree.h"
 
 #include <compare>
 #include <cstdint>
@@ -58,8 +65,8 @@ struct Building
     Ring outline;
     eacp::Vector<Ring> holes;
 
-    // One per outline edge: an index into CityPlan::streetNames, or negative for
-    // a wall that faces no street.
+    // One per outline edge: an index into CityPlan::streetNames, -1 for an open
+    // side that faces no street, or -2 for a wall against a neighbour.
     eacp::Vector<int> edgeStreets;
 
     std::optional<eacp::Vector<RoofSection>> roofSurvey;
@@ -67,7 +74,7 @@ struct Building
 
 struct GroundLayer
 {
-    // Blendi's surface code, 0 to 11.
+    // Always the value of a Surface: see Surface.h.
     int surface = 0;
 
     // Relative to the tile's origin, which keeps them exact to the centimetre.
@@ -83,5 +90,12 @@ struct Tile
     TileKey key;
     eacp::Vector<Building> buildings;
     eacp::Vector<GroundLayer> ground;
+    eacp::Vector<RoadMarking> roadMarkings;
+    eacp::Vector<Tree> trees;
+    eacp::Vector<StreetSegment> streets;
+    eacp::Vector<TrafficLane> trafficLanes;
+    eacp::Vector<SidewalkSection> sidewalks;
+    eacp::Vector<Furniture> furniture;
+    eacp::Vector<Amenity> amenities;
 };
 } // namespace blendiny::World

@@ -1,8 +1,16 @@
 #include "TileDecoder.h"
 
+#include "AmenityReader.h"
 #include "Errors.h"
+#include "FurnitureReader.h"
 #include "Gzip.h"
-#include "JsonFields.h"
+#include "JsonRows.h"
+#include "RoadMarkingReader.h"
+#include "SidewalkSectionReader.h"
+#include "StreetSegmentReader.h"
+#include "Surface.h"
+#include "TrafficLaneReader.h"
+#include "TreeReader.h"
 
 namespace blendiny::World
 {
@@ -108,36 +116,14 @@ eacp::Vector<std::uint32_t>
 
 GroundLayer readGroundLayer(const Miro::JSON& row)
 {
-    constexpr auto highestSurface = 11;
     requireLength(row, 4, "a ground layer");
 
     auto layer = GroundLayer {};
-    layer.surface = readInt(row[0]);
-
-    if (layer.surface < 0 || layer.surface > highestSurface)
-        throw std::runtime_error("unknown surface code "
-                                 + std::to_string(layer.surface));
-
+    layer.surface = (int) surfaceFromCode(readInt(row[0]));
     layer.points = readFlatCentimetrePoints(row[1]);
     layer.triangleIndices = readIndices(row[2], 3, layer.points.size());
     layer.skirtIndices = readIndices(row[3], 2, layer.points.size());
     return layer;
-}
-
-template <typename Element>
-eacp::Vector<Element> readRows(const Miro::JSON& array,
-                               const std::string& rowName,
-                               Element (*readRow)(const Miro::JSON&))
-{
-    auto& rows = array.asArray();
-    auto elements = eacp::Vector<Element> {};
-    elements.reserve(rows.size());
-
-    for (auto index = 0; index < rows.size(); ++index)
-        elements.add(withContext(rowName + " " + std::to_string(index),
-                                 [&] { return readRow(rows[index]); }));
-
-    return elements;
 }
 } // namespace
 
@@ -151,12 +137,27 @@ Tile parseTile(TileKey key, std::string_view json)
             auto tile = Tile {};
             tile.key = key;
 
-            if (members.contains("b"))
-                tile.buildings =
-                    readRows(parseMember(members, "b"), "building", readBuilding);
+            tile.buildings = readRows(
+                parseOptionalMember(members, "b"), "building", readBuilding);
+            tile.ground = readRows(
+                parseOptionalMember(members, "g"), "ground layer", readGroundLayer);
 
-            if (auto ground = parseMember(members, "g"); !ground.isNull())
-                tile.ground = readRows(ground, "ground layer", readGroundLayer);
+            auto details = splitOptionalMember(members, "d");
+            tile.roadMarkings = readRows(
+                parseOptionalMember(details, "m"), "road marking", readRoadMarking);
+            tile.trees =
+                readRows(parseOptionalMember(details, "t"), "tree", readTree);
+            tile.streets = readRows(
+                parseOptionalMember(members, "r"), "street", readStreetSegment);
+            tile.trafficLanes = readRows(
+                parseOptionalMember(details, "v"), "traffic lane", readTrafficLane);
+            tile.sidewalks = readRows(parseOptionalMember(details, "p"),
+                                      "sidewalk section",
+                                      readSidewalkSection);
+            tile.furniture = readRows(
+                parseOptionalMember(details, "f"), "furniture", readFurniture);
+            tile.amenities =
+                readRows(parseOptionalMember(details, "a"), "amenity", readAmenity);
 
             return tile;
         });

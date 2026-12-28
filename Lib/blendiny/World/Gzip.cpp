@@ -1,6 +1,7 @@
 #include "Gzip.h"
 
 #include "LittleEndian.h"
+#include "Zlib.h"
 
 #include <miniz.h>
 
@@ -12,7 +13,6 @@ namespace
 {
 constexpr auto gzipHeaderSize = 10;
 constexpr auto gzipTrailerSize = 8;
-constexpr auto largestDeflateRatio = std::uint64_t {1032};
 
 bool hasPlainGzipHeader(GameData::Bytes member)
 {

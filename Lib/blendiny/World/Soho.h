@@ -34,13 +34,32 @@ struct SohoFront
     float rotation = 0.f;
 };
 
+// A straight street through the whole district, in world metres.
+struct SohoStreet
+{
+    bool operator==(const SohoStreet&) const = default;
+
+    float centre = 0.f;
+
+    // From the centre line to the building fronts, pavement included.
+    float halfWidth = 0.f;
+};
+
 struct Soho
 {
+    // On each side of the road.
+    static constexpr auto northSouthPavementWidth = 3.34f;
+    static constexpr auto eastWestPavementWidth = 3.3f;
+
     // From the text of soho.json. Throws std::runtime_error when malformed.
     static Soho parse(std::string_view json);
     static Soho embedded();
 
     eacp::Vector<SohoFront> heroes;
     eacp::Vector<SohoFront> lots;
+
+    // West to east by x, and north to south by z.
+    eacp::Vector<SohoStreet> northSouthStreets;
+    eacp::Vector<SohoStreet> eastWestStreets;
 };
 } // namespace blendiny::World

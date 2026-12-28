@@ -2,6 +2,8 @@
 
 #include "Errors.h"
 
+#include <eacp/Core/Utils/Strings.h>
+
 #include <cmath>
 #include <limits>
 
@@ -149,6 +151,26 @@ Miro::JSON parseMember(const JsonMembers& members, const std::string& name)
                        [&] { return Miro::Json::parse(member->second); });
 }
 
+Miro::JSON parseOptionalMember(const JsonMembers& members, const std::string& name)
+{
+    if (!members.contains(name))
+        return {};
+
+    return parseMember(members, name);
+}
+
+JsonMembers splitOptionalMember(const JsonMembers& members, const std::string& name)
+{
+    auto member = members.find(name);
+
+    if (member == members.end()
+        || eacp::Strings::trimmedView(member->second) == "null")
+        return {};
+
+    return withContext("member '" + name + "'",
+                       [&] { return splitMembers(member->second); });
+}
+
 const Miro::JSON& requireField(const Miro::JSON& object, std::string_view name)
 {
     if (auto* field = Miro::Json::find(object.asObject(), name))
@@ -177,6 +199,16 @@ int readInt(const Miro::JSON& value)
     return (int) wide;
 }
 
+std::optional<int> readOptionalId(const Miro::JSON& value)
+{
+    auto id = readInt(value);
+
+    if (id == 0)
+        return {};
+
+    return id;
+}
+
 float readFloat(const Miro::JSON& value)
 {
     auto wide = value.asNumber();
@@ -190,6 +222,17 @@ float readFloat(const Miro::JSON& value)
 float readCentimetresAsMetres(const Miro::JSON& value)
 {
     return readFloat(value) / 100.f;
+}
+
+float readDecimetresAsMetres(const Miro::JSON& value)
+{
+    return readFloat(value) / 10.f;
+}
+
+PointXZ readDecimetreOffset(const Miro::JSON& array, int index, PointXZ origin)
+{
+    return {origin.x + readDecimetresAsMetres(array[index]),
+            origin.z + readDecimetresAsMetres(array[index + 1])};
 }
 
 eacp::Vector<PointXZ> readFlatCentimetrePoints(const Miro::JSON& array)

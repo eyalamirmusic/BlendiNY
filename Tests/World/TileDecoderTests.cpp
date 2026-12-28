@@ -112,7 +112,7 @@ auto tRoofSurvey = test("TileDecoder/decodesRoofSurveys") = []
 
 auto tOptionalMembers = test("TileDecoder/buildingsAndGroundCanBeAbsent") = []
 {
-    auto tile = parseTile({0, 0}, R"({"r":[{"b":"}]\""}],"g":null,"d":null})");
+    auto tile = parseTile({0, 0}, R"({"x":[{"b":"}]\""}],"g":null,"d":null})");
 
     check(tile.buildings.empty());
     check(tile.ground.empty());

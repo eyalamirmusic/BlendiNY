@@ -49,6 +49,23 @@ eacp::Vector<SohoFront> readFronts(const JsonMembers& members,
 
     return fronts;
 }
+
+eacp::Vector<SohoStreet> readStreets(const JsonMembers& members,
+                                     const std::string& centresName,
+                                     const std::string& halfWidthsName)
+{
+    auto centres = parseMember(members, centresName);
+    auto halfWidths = parseMember(members, halfWidthsName);
+    auto numStreets = centres.asArray().size();
+    requireLength(halfWidths, numStreets, "'" + halfWidthsName + "'");
+
+    auto streets = eacp::Vector<SohoStreet> {};
+
+    for (auto index = 0; index < numStreets; ++index)
+        streets.add({readFloat(centres[index]), readFloat(halfWidths[index])});
+
+    return streets;
+}
 } // namespace
 
 Soho Soho::parse(std::string_view json)
@@ -58,7 +75,9 @@ Soho Soho::parse(std::string_view json)
                        {
                            auto members = splitMembers(json);
                            return Soho {readFronts(members, "hero"),
-                                        readFronts(members, "lots")};
+                                        readFronts(members, "lots"),
+                                        readStreets(members, "X", "W"),
+                                        readStreets(members, "Z", "H")};
                        });
 }
 

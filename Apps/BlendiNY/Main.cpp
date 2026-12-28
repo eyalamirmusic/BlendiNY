@@ -1,7 +1,10 @@
+#include "CityView.h"
+#include "Offscreen.h"
+
 #include <blendiny/GameData/GameData.h>
 
+#include <eacp/Core/App/App.h>
 #include <eacp/Core/Utils/Logging.h>
-#include <eacp/GPU/GPU.h>
 
 #include <stdexcept>
 
@@ -9,14 +12,35 @@ using namespace eacp;
 
 namespace
 {
-constexpr auto skyColor = Graphics::Color {0.53f, 0.70f, 0.86f};
-
-struct CityView final : GPU::GPUView
+struct CityWindow
 {
-    void render(GPU::Frame& frame) override
+    explicit CityWindow(const Options& options)
+        : view(options.camera(), options.walls)
     {
-        auto pass = frame.beginPass({skyColor});
+        if (options.noTraffic)
+            view.turnTrafficOff();
+
+        if (options.noPeople)
+            view.turnPeopleOff();
+
+        if (options.noLens)
+            view.turnLensOff();
+
+        view.setControls(window, input);
+
+        if (options.carView)
+            view.driveOnceLanded(*options.carView);
+
+        if (options.startsOnFoot())
+            view.walk();
+
+        view.focus();
     }
+
+    CityView view;
+    Graphics::Window window {view,
+                             {.title = "BlendiNY", .width = 1280, .height = 720}};
+    Graphics::GameInput input {window};
 };
 
 bool logWorldPakSize()
@@ -35,11 +59,22 @@ bool logWorldPakSize()
 }
 } // namespace
 
-int main()
+int main(int argc, char* argv[])
 {
+    auto options = Options {};
+
+    if (auto exitCode = parseOptions(argc, argv, options))
+        return *exitCode;
+
     if (!logWorldPakSize())
         return 1;
 
-    return Graphics::runWindowedApp<CityView>(
-        {.title = "BlendiNY", .width = 1280, .height = 720});
+    if (!options.snapshot.empty())
+        return saveSnapshot(options);
+
+    if (options.measure)
+        return measureFrames(options);
+
+    Apps::setCommandLineArgs(argc, argv);
+    return Apps::run<CityWindow>(options);
 }

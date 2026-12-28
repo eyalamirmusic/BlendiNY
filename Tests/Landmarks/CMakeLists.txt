@@ -1,0 +1,19 @@
+nano_add_executable(LandmarksTests
+        SOURCES
+            BoxTowersTests.cpp
+            ChryslerTests.cpp
+            DrawnLandmarksTests.cpp
+            FlatironTests.cpp
+            FortWoodTests.cpp
+            GrandCentralTests.cpp
+            LandmarksTests.cpp
+            MadisonSquareGardenTests.cpp
+            MetropolitanTests.cpp
+            OneWorldTradeTests.cpp
+            PennBuildingsTests.cpp
+            SolidShapesTests.cpp
+            StPatrickTests.cpp
+            StreetLevelTests.cpp
+            WashingtonArchTests.cpp
+            WoolworthTests.cpp
+        TARGETS blendiny-city blendiny-landmarks blendiny-surroundings)

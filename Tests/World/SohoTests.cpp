@@ -28,12 +28,27 @@ auto tEmbedded = test("Soho/readsTheEmbeddedFronts") = []
     check(!soho.heroes[1].floors);
 };
 
+auto tStreets = test("Soho/readsTheStreetTable") = []
+{
+    auto soho = Soho::embedded();
+
+    check(soho.northSouthStreets.size() == 5);
+    check(soho.northSouthStreets[0] == SohoStreet {-150.f, 12.2f});
+    check(soho.northSouthStreets[2] == SohoStreet {0.f, 7.7f});
+
+    check(soho.eastWestStreets.size() == 4);
+    check(soho.eastWestStreets[2] == SohoStreet {10.f, 10.f});
+};
+
 auto tMalformed = test("Soho/malformedFrontsAreErrors") = []
 {
     auto errorFromSoho = [](std::string_view json)
     { return WorldTests::errorFrom([&] { Soho::parse(json); }); };
 
-    check(errorFromSoho(R"({"hero":[],"lots":[]})").empty());
+    check(errorFromSoho(R"({"hero":[],"lots":[],"X":[],"W":[],"Z":[],"H":[]})")
+              .empty());
+    check(errorFromSoho(R"({"hero":[],"lots":[],"X":[1],"W":[],"Z":[],"H":[]})")
+          == "soho.json: 'W' has 0 elements instead of 1");
 
     check(errorFromSoho(R"({"hero":[]})") == "soho.json: there is no 'lots' member");
     check(errorFromSoho(R"({"hero":[{"id":"7"}],"lots":[]})")

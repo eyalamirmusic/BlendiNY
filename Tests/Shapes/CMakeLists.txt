@@ -1,0 +1,21 @@
+nano_add_executable(ShapesTests
+        SOURCES
+            BuildingLookTests.cpp
+            BuildingMeshTests.cpp
+            BuildingPrismsTests.cpp
+            FarBuildingsTests.cpp
+            GroundMeshTests.cpp
+            KerbStripsTests.cpp
+            LeafyTreesTests.cpp
+            ParapetsTests.cpp
+            RoadMarkingMeshTests.cpp
+            RoofFrameTests.cpp
+            SohoBuildingsTests.cpp
+            SohoGroundTests.cpp
+            TreeLevelTests.cpp
+            TreeShapesTests.cpp
+            TriangulateTests.cpp
+            TunnelRoadsTests.cpp
+            WallRecordsTests.cpp
+            WaterTanksTests.cpp
+        TARGETS blendiny-shapes)

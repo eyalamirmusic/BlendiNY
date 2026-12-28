@@ -26,8 +26,35 @@ ctest --preset debug
 
 The app is then in `build/debug/Apps/BlendiNY`: `BlendiNY.app` on macOS,
 `BlendiNY.exe` on Windows, `BlendiNY` on Linux. `release` is the other preset.
+M turns its sound off and on.
 
-Compilers without C23 `#embed`, MSVC among them, take longer over the 38 MB of
+The app starts on foot in SoHo. Click to look around with the mouse and press Escape
+to let it go. W, A, S, D or the arrow keys move and turn, Shift runs, Space jumps, and
+F switches between walking and flying. When flying, E and Q go up and down and the
+wheel changes the speed. `--no-traffic` leaves the streets without moving cars,
+`--no-people` the sidewalks without people, and `--help` lists the other ways to start.
+
+On foot, E gets into a car that appears in the nearest lane, or back into the one you
+left close by. In the car:
+
+| Key | |
+|---|---|
+| W or Up | accelerate |
+| S or Down | brake, then reverse |
+| A and D, or Left and Right | steer |
+| Space | handbrake |
+| C | next camera: chase, driver, hood |
+| X | look back while held |
+| Mouse | look around, once clicked |
+| E | stop and get out |
+
+V, the original's key, does the same as E.
+
+`SoundBoard`, in `build/debug/Apps/SoundBoard`, plays each of the game's sounds.
+`SoundBoard --write-wavs <folder>` writes them all to WAV files instead, along with
+a short mixed scene, and needs no sound output.
+
+Compilers without C23 `#embed`, MSVC among them, take longer over the 32 MB of
 embedded game data.
 
 To build a local checkout of a dependency instead of the fetched one, configure

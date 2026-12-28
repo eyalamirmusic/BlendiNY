@@ -1,0 +1,92 @@
+add_library(blendiny-render STATIC)
+
+target_include_directories(blendiny-render PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../)
+
+target_link_libraries(blendiny-render PUBLIC
+        blendiny-pedestrians
+        blendiny-traffic
+        eacp-gpu
+        eacp-models-blocks)
+
+target_sources(blendiny-render PRIVATE
+        BakedLight.cpp
+        BouncedLight.cpp
+        CarBodywork.cpp
+        CarDetail.cpp
+        CarInstance.cpp
+        CarRenderer.cpp
+        CarShader.cpp
+        CarShapes.cpp
+        CarSurfaces.cpp
+        ColourResponse.cpp
+        ContactPass.cpp
+        ContactShade.cpp
+        ContactShader.cpp
+        Cornice.cpp
+        DepthLift.cpp
+        Facade.cpp
+        FacadeFilter.cpp
+        FadingBakedLight.cpp
+        Glass.cpp
+        GroundCover.cpp
+        GroundNoise.cpp
+        GroundPatterns.cpp
+        GroundStorey.cpp
+        LensCurves.cpp
+        LensShader.cpp
+        Light.cpp
+        LightMeter.cpp
+        LightUniforms.cpp
+        Mesh.cpp
+        MeshRenderer.cpp
+        MeshShader.cpp
+        MetalShader.cpp
+        ParapetShader.cpp
+        PassengerCarBody.cpp
+        PeopleRenderer.cpp
+        PersonBody.cpp
+        PersonHem.cpp
+        PersonInstance.cpp
+        PersonPieces.cpp
+        PersonShader.cpp
+        RoadPaintMesh.cpp
+        RoadPaintRenderer.cpp
+        RoadPaintShader.cpp
+        RoadPaintSymbols.cpp
+        Rod.cpp
+        RodRenderer.cpp
+        RodShader.cpp
+        RoofDetailRenderer.cpp
+        SceneRadiance.cpp
+        SceneSurface.cpp
+        SceneTarget.cpp
+        ScreenDither.cpp
+        ShadowCaster.cpp
+        ShadowUniforms.cpp
+        ShapeSurfaces.cpp
+        SignalInstance.cpp
+        SignalRenderer.cpp
+        SignalShader.cpp
+        SignalShapes.cpp
+        SkyDome.cpp
+        SkyExposure.cpp
+        SkyUniforms.cpp
+        StreetObjectRenderer.cpp
+        StreetObjectShader.cpp
+        StreetObjectShapes.cpp
+        ToneShader.cpp
+        TreeRenderer.cpp
+        TreeShader.cpp
+        Trim.cpp
+        TruckBody.cpp
+        VertexDecoding.cpp
+        WallRenderer.cpp
+        WallShader.cpp
+        WaterRenderer.cpp
+        WaterShader.cpp
+        Window.cpp
+        WindowStrips.cpp)
+
+set_default_target_setting(blendiny-render)
+eacp_enable_unity_build(blendiny-render)
+add_ide_sources(blendiny-render)

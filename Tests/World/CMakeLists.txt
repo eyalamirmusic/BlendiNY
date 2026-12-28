@@ -1,10 +1,28 @@
 nano_add_executable(WorldTests
         SOURCES
+            AmenityTests.cpp
+            AvenueLanesTests.cpp
+            BakedMapTests.cpp
             CityPlanTests.cpp
+            CurbFleetTests.cpp
+            FarLandTests.cpp
+            FurnitureTests.cpp
             GzipTests.cpp
+            JsonFieldsTests.cpp
+            RoadMarkingTests.cpp
+            RoofColoursTests.cpp
+            SidewalkSectionTests.cpp
+            SkyPhotoTests.cpp
+            SohoLanesTests.cpp
+            SohoMarkingsTests.cpp
             SohoTests.cpp
+            StreetSegmentTests.cpp
+            SurfaceTests.cpp
             TerrainTests.cpp
             TileArchiveTests.cpp
             TileDecoderTests.cpp
+            TrafficLaneTests.cpp
+            TreeTests.cpp
+            WaterTankSurveyTests.cpp
             WholeCityTests.cpp
         TARGETS blendiny-world)
