@@ -15,6 +15,7 @@ target_sources(blendiny-city PRIVATE
         FarLandMeshes.cpp
         MastArms.cpp
         ParkedCars.cpp
+        ParkedLooks.cpp
         Ponds.cpp
         RoadPaint.cpp
         Rods.cpp

@@ -23,11 +23,11 @@ public:
     auto begin() const { return vehicles.begin(); }
     auto end() const { return vehicles.end(); }
 
-    // The rearmost first. Where vehicles were at the last add, removeIf or
-    // updateRoads.
+    // The rearmost first, with those on its twin. Where vehicles were at the last
+    // add, removeIf or updateRoads.
     const eacp::Vector<VehicleIndex>& onRoad(RoadIndex road) const
     {
-        return vehiclesByRoad[road];
+        return vehiclesByRoad[queueByRoad[road]];
     }
 
     void add(const Vehicle& vehicle);
@@ -46,6 +46,9 @@ private:
     void insertOnRoad(VehicleIndex index);
 
     eacp::Vector<Vehicle> vehicles;
+
+    // The road itself, or the first of two twins.
+    eacp::Vector<RoadIndex> queueByRoad;
     eacp::Vector<eacp::Vector<VehicleIndex>> vehiclesByRoad;
     eacp::Vector<RoadIndex> usedRoads;
     int numAdded = 0;

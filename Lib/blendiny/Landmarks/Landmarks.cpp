@@ -20,6 +20,16 @@ LandmarksByBin landmarksByBin()
 
     return byBin;
 }
+
+World::Ring inWorld(const World::Ring& local, const Frame& frame)
+{
+    auto ring = World::Ring {};
+
+    for (auto point: local)
+        ring.add(frame.toWorld(point));
+
+    return ring;
+}
 } // namespace
 
 eacp::Span<const Landmark> allLandmarks()
@@ -29,12 +39,22 @@ eacp::Span<const Landmark> allLandmarks()
         auto all = boxTowers();
         all.add(fortWood());
         all.addFrom(setbackTowers());
+        all.addFrom(cityHallKiosks());
         all.add(bridgemarket());
         all.add(
             {bryantCourt(), chrysler(), empireState(), oneWorldTrade(), flatiron()});
         all.add(grandCentral());
+        all.add(guggenheim());
         all.add(metropolitanMuseum());
+        all.add(naturalHistoryMuseum());
+        all.add(publicLibrary());
+        all.addFrom(radioCity());
+        all.add(rockefellerGardens());
         all.add(stPatrick());
+        all.add(oneTimesSquare());
+        all.add(twoTimesSquare());
+        all.add(ticketBooth());
+        all.addFrom(timesSquareSigns());
         all.add(washingtonArch());
         all.add(woolworth());
         all.add(madisonSquareGarden());
@@ -68,13 +88,14 @@ void correctSizes(eacp::Vector<World::Building>& buildings)
     }
 }
 
-void openStreetLevel(eacp::Vector<World::Building>& buildings)
+void openStreetLevel(eacp::Vector<World::Building>& buildings,
+                     LandmarkFinder landmarkWith)
 {
     auto kept = eacp::Vector<World::Building> {};
 
     for (auto& building: buildings)
     {
-        auto* landmark = findLandmark(building.bin);
+        auto* landmark = landmarkWith(building.bin);
 
         if (!landmark || landmark->streetWalls.empty())
         {
@@ -91,12 +112,22 @@ void openStreetLevel(eacp::Vector<World::Building>& buildings)
             walls.bin = building.bin;
             walls.height = building.height;
             walls.floors = building.floors;
-
-            for (auto point: ring)
-                walls.outline.add(landmark->frame.toWorld(point));
+            walls.outline = inWorld(ring, landmark->frame);
+            walls.blocksRoads = true;
         }
     }
 
     buildings = std::move(kept);
+}
+
+eacp::Vector<World::Ring> allStreetWalls()
+{
+    auto walls = eacp::Vector<World::Ring> {};
+
+    for (auto& landmark: allLandmarks())
+        for (auto& ring: landmark.streetWalls)
+            walls.add(inWorld(ring, landmark.frame));
+
+    return walls;
 }
 } // namespace blendiny::Landmarks

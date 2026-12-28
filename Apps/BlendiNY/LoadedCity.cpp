@@ -44,7 +44,8 @@ LoadedCity::LoadedCity(const eacp::Vector<World::Tile>& tiles,
                        const World::CurbFleet& curbFleet)
     : world(Movement::CollisionWorld::ofCity(tiles, soho, sohoBuildings))
     , pickupStreets(tiles)
-    , roadGraph(World::laneTilesWithSoho(tiles), World::embeddedAvenueLanes(tiles))
+    , roadGraph(World::laneTilesWithSoho(tiles),
+                World::avenueLanesWithSoho(World::embeddedAvenueLanes(tiles), tiles))
     , sidewalks(tiles, soho, world.getFootprints())
     , trafficSignals(
           City::signalInstancesOf(City::trafficSignalsOf(tiles, roadGraph, world)))
@@ -63,8 +64,9 @@ LoadedCity::LoadedCity(const eacp::Vector<World::Tile>& tiles,
     world.setParkedBodies(Movement::ParkedBodies {bodies});
 
     auto bridges = Bridges::allBridges(world.getTerrain());
-    world.setPosts(City::solidPostsOf(tiles, bridges));
-    sidewalks.keepOff(bridges, world);
+    auto streetWalls = Landmarks::allStreetWalls();
+    world.setPosts(City::solidPostsOf(tiles, bridges, streetWalls));
+    sidewalks.keepOff(bridges, streetWalls, world);
 }
 
 std::shared_ptr<const Pedestrians::Crossings> LoadedCity::findCrossings() const

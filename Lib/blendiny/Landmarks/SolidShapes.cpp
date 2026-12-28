@@ -329,6 +329,83 @@ struct SolidMesher
 
     void add(const Loft& loft) { addLoft(mesh, loft, frame, base, colour); }
 
+    void add(const Screen& screen)
+    {
+        add(caseOf(screen));
+
+        auto& panel = mesh.screens.create();
+        panel.picture = screen.picture;
+        panel.width = screen.width;
+        panel.height = screen.height;
+
+        auto numPieces = numPiecesOf(screen);
+
+        for (auto index = 0; index <= numPieces; ++index)
+        {
+            auto along = ((float) index / (float) numPieces - 0.5f) * screen.width;
+            auto point = stationOn(screen, along).at;
+            panel.foot.add(at(point.x, point.y - screen.height * 0.5f, point.z));
+        }
+    }
+
+    static bool isClosedDrum(const Screen& screen)
+    {
+        return screen.width + 2.f * screenRim
+               >= screen.bendRadius * eacp::Maths::radians(360.f);
+    }
+
+    // So many that no piece's middle sinks into the case.
+    static int numPiecesOf(const Screen& screen)
+    {
+        if (screen.bendRadius <= 0.f)
+            return 1;
+
+        auto turnOfPiece =
+            2.f * std::acos(1.f - screenGap * 0.5f / screen.bendRadius);
+        return (int) std::ceil(screen.width / screen.bendRadius / turnOfPiece);
+    }
+
+    // On the picture at the height of its middle, `along` metres to the right of it.
+    static Sweep::Station stationOn(const Screen& screen, float along)
+    {
+        constexpr auto up = Vec3 {0.f, 1.f, 0.f};
+        auto radius = screen.bendRadius;
+
+        if (radius <= 0.f)
+            return {screen.middle + Vec3 {along, 0.f, 0.f}, up, {0.f, 0.f, 1.f}};
+
+        auto outwards =
+            Vec3 {std::sin(along / radius), 0.f, std::cos(along / radius)};
+        auto axis = screen.middle - Vec3 {0.f, 0.f, radius};
+        return {axis + outwards * radius, up, outwards};
+    }
+
+    static Sweep caseOf(const Screen& screen)
+    {
+        auto halfHeight = screen.height * 0.5f + screenRim;
+        auto isClosed = screen.bendRadius > 0.f && isClosedDrum(screen);
+        auto width = isClosed ? screen.bendRadius * eacp::Maths::radians(360.f)
+                              : screen.width + 2.f * screenRim;
+        auto numPieces = numPiecesOf(screen);
+        auto sweep = Sweep {{{-halfHeight, -screen.depth},
+                             {-halfHeight, -screenGap},
+                             {halfHeight, -screenGap},
+                             {halfHeight, -screen.depth}},
+                            {},
+                            isClosed};
+
+        for (auto index = 0; index < numPieces + (isClosed ? 0 : 1); ++index)
+        {
+            auto along = ((float) index / (float) numPieces - 0.5f) * width;
+            sweep.path.add(stationOn(screen, along));
+        }
+
+        return sweep;
+    }
+
+    // Metres from the case to the picture before it.
+    static constexpr auto screenGap = 0.03f;
+
     void add(const Archway& wall) { add(sweepOf(wall)); }
 
     // Runs from the wall's front to its back.

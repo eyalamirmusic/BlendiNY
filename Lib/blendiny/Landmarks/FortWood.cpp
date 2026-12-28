@@ -1,5 +1,6 @@
 #include "HuntPedestal.h"
 #include "LandmarkEntries.h"
+#include "LibertyFigure.h"
 #include "TierStack.h"
 
 #include <cmath>
@@ -239,11 +240,13 @@ Landmark fortWood()
     builder.addStairWell();
     builder.addGateway();
 
-    return {.name = "Fort Wood",
-            .bins = {1000002},
-            .frame = {{-1080.0793f, 5090.883f}, 1.15183f},
-            .tiers = std::move(fort.tiers),
-            .solids = std::move(builder.solids),
-            .solidGroups = {FortWood::gunPorts()}};
+    auto landmark = Landmark {.name = "Fort Wood",
+                              .bins = {1000002},
+                              .frame = {{-1080.0793f, 5090.883f}, 1.15183f},
+                              .tiers = std::move(fort.tiers),
+                              .solids = std::move(builder.solids),
+                              .solidGroups = {FortWood::gunPorts()}};
+    addLibertyFigure(landmark);
+    return landmark;
 }
 } // namespace blendiny::Landmarks

@@ -225,7 +225,8 @@ bool CollisionWorld::canStand(PointXZ point, float feet) const
 bool CollisionWorld::isRoad(PointXZ point) const
 {
     auto found = ground->levelAt(point);
-    return found && found->surface == (int) World::Surface::Asphalt;
+    return found && found->surface == (int) World::Surface::Asphalt
+           && !footprints->blocksRoadAt(point);
 }
 
 bool CollisionWorld::canDrive(PointXZ point) const
@@ -238,7 +239,7 @@ bool CollisionWorld::canDrive(PointXZ point) const
     switch ((World::Surface) found->surface)
     {
         case World::Surface::Asphalt:
-            return true;
+            return !footprints->blocksRoadAt(point);
         case World::Surface::Flags:
         case World::Surface::Land:
         case World::Surface::Stone:

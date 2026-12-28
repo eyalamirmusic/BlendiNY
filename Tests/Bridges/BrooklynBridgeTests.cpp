@@ -1,6 +1,7 @@
 #include "Common.h"
 
 #include <blendiny/Bridges/Brooklyn.h>
+#include <blendiny/Bridges/BrooklynRamps.h>
 #include <blendiny/Landmarks/SolidShapes.h>
 #include <blendiny/Traffic/RoadGraph.h>
 #include <blendiny/Traffic/VehicleKind.h>
@@ -253,11 +254,12 @@ auto tThinDeck = test("BrooklynBridge/theDeckIsThinnerWhereTrucksPassUnderIt") =
     constexpr auto mostTakenAway = 0.1f;
     constexpr auto steepest = 0.01f;
     constexpr auto step = 2.f;
+    constexpr auto first = Bridges::brooklynAbutmentEnd + 1.f;
 
     auto& bridge = brooklynBridge();
-    auto before = thinDeck;
+    auto before = Bridges::brooklynRoadDepthAt(first);
 
-    for (auto station = 43.f; station < 115.f; station += step)
+    for (auto station = first; station < 115.f; station += step)
     {
         auto surfaces = surfacesAt(bridge.worldAt(offsetOnTheRoad, station));
         check(!surfaces.empty());

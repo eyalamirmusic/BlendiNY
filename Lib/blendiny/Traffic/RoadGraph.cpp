@@ -133,6 +133,15 @@ RoadGraph::RoadGraph(const eacp::Vector<World::Tile>& tiles,
             connect(*from, *to);
     }
 
+    for (auto& way: avenueLanes.forks)
+    {
+        auto first = find(way.lane);
+        auto second = find(way.twinId());
+
+        if (first && second)
+            fork(*first, *second);
+    }
+
     for (auto [id, target]: merges)
         merge(*find(id), *find(target));
 
@@ -175,8 +184,9 @@ void RoadGraph::separateNarrowLanes()
         auto& road = roads[index];
         auto beside = find(road.stream);
 
-        if (!beside || *beside == index || !road.node || !roads[*beside].node
-            || roads[*beside].cornerStart || (!bends(index) && !bends(*beside))
+        if (!beside || *beside == index || road.twin == beside || !road.node
+            || !roads[*beside].node || roads[*beside].cornerStart
+            || (!bends(index) && !bends(*beside))
             || !doTrucksTouch(active, index, *beside))
             continue;
 
@@ -224,6 +234,36 @@ void RoadGraph::merge(RoadIndex from, RoadIndex to)
     road.successor = to;
     road.joinsSuccessor = true;
     roads[to].mergingRoads.add(from);
+}
+
+void RoadGraph::fork(RoadIndex first, RoadIndex second)
+{
+    roads[first].twin = second;
+    roads[second].twin = first;
+    roads[second].isSecondTwin = true;
+    roads[second].predecessors = roads[first].predecessors;
+
+    auto firstWay = roads[first].successor;
+    auto secondWay = roads[second].successor;
+
+    if (firstWay && secondWay)
+    {
+        roads[*firstWay].startsBeside = secondWay;
+        roads[*secondWay].startsBeside = firstWay;
+    }
+}
+
+RoadIndex RoadGraph::wayOf(int vehicleNumber, RoadIndex road) const
+{
+    constexpr auto shareOfSecondWay = 0.53;
+    constexpr auto goldenRatio = 0.6180339887498949;
+
+    if (!roads[road].twin || roads[road].isSecondTwin)
+        return road;
+
+    auto wholePart = 0.0;
+    auto place = std::modf(vehicleNumber * goldenRatio, &wholePart);
+    return place < shareOfSecondWay ? *roads[road].twin : road;
 }
 
 void RoadGraph::add(Road road)

@@ -36,6 +36,7 @@ struct Footprint
     World::Ring outline;
     eacp::Vector<World::Ring> holes;
     PlanBounds bounds;
+    bool blocksRoads = false;
 };
 
 // Every building's walls, found by where they stand rather than by tile. Owns
@@ -50,6 +51,9 @@ public:
 
     // Whether any building covers the point; a courtyard is not covered.
     bool contains(World::PointXZ point) const;
+
+    // The same, but only of the buildings that no road passes under.
+    bool blocksRoadAt(World::PointXZ point) const;
 
     // Those whose bounds, grown by `radius`, contain the point, in the order they
     // were given. The pointers live as long as this object.
@@ -74,6 +78,9 @@ private:
 
     template <typename Visitor>
     void forEachCell(const PlanBounds& area, Visitor&& visit) const;
+
+    template <typename Condition>
+    bool anyInCellOf(World::PointXZ point, Condition&& condition) const;
 
     eacp::Vector<Footprint> buildings;
     PlanBounds cityBounds;

@@ -97,6 +97,7 @@ Tier towerTier(int firstFloor,
 Landmark empireState()
 {
     constexpr auto centreBlock = Block {10.f, 16.05f, "222"};
+    auto [solids, thinBars] = empireStateCrown();
 
     return {
         .name = "Empire State Building",
@@ -121,6 +122,7 @@ Landmark empireState()
              towerTier(81, 85, {centreBlock, {21.2f, 16.05f, "121"}}, "12221"),
              towerTier(85, 86, {{17.8f, 12.f, "11111"}}, "1111")},
         .solidsAxis = towerCentre,
-        .solids = empireStateCrown()};
+        .solids = std::move(solids),
+        .thinBars = std::move(thinBars)};
 }
 } // namespace blendiny::Landmarks

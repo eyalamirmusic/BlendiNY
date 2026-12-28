@@ -50,11 +50,11 @@ eacp::GPU::Texture uploadedSymbols()
 
 eacp::GPU::Sampler samplerForGrazingViews()
 {
-    const auto descriptor = eacp::GPU::SamplerDescriptor {
-        .minFilter = eacp::GPU::SamplerFilter::Linear,
-        .magFilter = eacp::GPU::SamplerFilter::Linear,
-        .mipFilter = eacp::GPU::SamplerMipFilter::Linear,
-        .maxAnisotropy = 16};
+    auto descriptor = eacp::GPU::SamplerDescriptor {};
+    descriptor.minFilter = eacp::GPU::SamplerFilter::Linear;
+    descriptor.magFilter = eacp::GPU::SamplerFilter::Linear;
+    descriptor.mipFilter = eacp::GPU::SamplerMipFilter::Linear;
+    descriptor.maxAnisotropy = 16;
 
     return eacp::GPU::Device::shared().makeSampler(descriptor);
 }

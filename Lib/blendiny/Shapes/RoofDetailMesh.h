@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BuildingLook.h"
+#include "ScreenPanel.h"
 
 #include <eacp/Core/Maths/Vec.h>
 
@@ -33,5 +34,9 @@ struct RoofDetailMesh
 
     eacp::Vector<RoofDetailVertex> vertices;
     eacp::Vector<std::uint32_t> indices;
+
+    // Not among the triangles. City::meshesOf() draws those of landmarks; elsewhere
+    // they are left out.
+    eacp::Vector<ScreenPanel> screens {};
 };
 } // namespace blendiny::Shapes

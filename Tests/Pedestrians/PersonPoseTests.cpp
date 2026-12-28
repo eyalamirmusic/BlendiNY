@@ -1,5 +1,6 @@
 #include <blendiny/Pedestrians/PersonHash.h>
 #include <blendiny/Pedestrians/PersonPose.h>
+#include <blendiny/Pedestrians/RecordedStride.h>
 
 #include <NanoTest/NanoTest.h>
 
@@ -234,6 +235,33 @@ auto tKnees = test("PersonPose/kneesOnlyBendForwards") = []
 
     check(furthestBack > 0.f);
     check(deepestBend > 0.15f);
+};
+
+auto tRecordedKnees = test("PersonPose/theSwingingKneeBendsAsRecorded") = []
+{
+    constexpr auto pace = 1.3f;
+    constexpr auto recordedHurry = 0.168f;
+    auto largestError = 0.f;
+
+    for (auto seed = 1u; seed <= 60u; ++seed)
+    {
+        const auto shape = strollerWithPace(seed, pace);
+
+        for (auto step = 0; step <= 20; ++step)
+        {
+            const auto gait = 0.62f + 0.01f * (float) step;
+            const auto pose = PersonPose::of(shape, {gait, pace, 1.f});
+            const auto [hip, knee, ankle] = legOf(pose, shape, false);
+            const auto bend =
+                std::acos(dot(knee - hip, ankle - knee)
+                          / (distance(hip, knee) * distance(knee, ankle)));
+            const auto recorded = RecordedStride::embedded().inAHurry(
+                recordedHurry, gait)[StrideChannel::KneeBend];
+            largestError = std::max(largestError, std::abs(bend - recorded));
+        }
+    }
+
+    check(largestError < 0.15f);
 };
 
 auto tMirrored = test("PersonPose/leftEqualsRightHalfACycleLater") = []

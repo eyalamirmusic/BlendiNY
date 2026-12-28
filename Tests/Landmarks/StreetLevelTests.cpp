@@ -285,6 +285,8 @@ auto tOtherTiles = test("StreetLevel/pavingChangesNoOtherTile") = []
             changed.insert(tile.key);
     }
 
-    check(changed == std::set<World::TileKey> {{-2, -32}, {-2, -31}, {-2, -7}});
+    check(changed
+          == std::set<World::TileKey> {
+              {-7, -27}, {-7, -26}, {-4, -28}, {-2, -32}, {-2, -31}, {-2, -7}});
 };
 } // namespace StreetLevelTests

@@ -49,7 +49,7 @@ struct CurbFleet
     // In world space. Empty when the lane was not surveyed, or has changed since.
     eacp::Vector<ParkedCar> carsBeside(const TrafficLane& lane) const;
 
-    // By lane id. Those from firstSohoLane up are in no tile.
+    // By lane id. Those from firstSohoLane up are in SohoLanes, not in a tile.
     static constexpr auto firstSohoLane = 93000;
     std::map<int, CurbGroup> groups;
 };

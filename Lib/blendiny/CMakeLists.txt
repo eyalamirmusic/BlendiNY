@@ -1,4 +1,5 @@
 add_subdirectory(GameData)
+add_subdirectory(Credits)
 add_subdirectory(World)
 add_subdirectory(Shapes)
 add_subdirectory(Landmarks)

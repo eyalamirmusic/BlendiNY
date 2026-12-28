@@ -38,7 +38,7 @@ struct Stack
 
     Shapes::BuildingLook look;
     Storeys storeys;
-    eacp::Vector<Tier> tiers;
+    eacp::Vector<Tier> tiers {};
 };
 
 void makeBlank(Tier& tier, Shapes::SrgbColour colour);

@@ -1,4 +1,5 @@
 #include "Brooklyn.h"
+#include "BrooklynRamps.h"
 
 #include <algorithm>
 #include <array>
@@ -285,6 +286,48 @@ void addBrooklynThickening(Bridge& bridge)
     }
 }
 
+// Solid below the road and the promenade where they leave the ground.
+void addBrooklynAbutment(Bridge& bridge)
+{
+    constexpr auto foundation = 9.f;
+    constexpr auto overlap = 0.01f;
+    constexpr auto firstStep = 13.f;
+    constexpr auto wallWidth = 5.02f;
+
+    auto start = bridge.road.start();
+    auto undersideAt = [&](float station)
+    { return bridge.road.heightAt(station) - brooklynRoadDepthAt(station); };
+
+    for (auto& [stretchFrom, stretchTo, edges]: brooklynStretches)
+    {
+        if (stretchFrom >= brooklynAbutmentEnd)
+            break;
+
+        auto end = std::min(stretchTo, brooklynAbutmentEnd);
+        auto stations = brooklynStationsBetween(bridge, stretchFrom, end);
+
+        for (auto index = 1; index < stations.size(); ++index)
+            addBrooklynBlock(
+                bridge,
+                {stations[index - 1], stations[index], edges, brooklynConcrete},
+                [&](float station) { return undersideAt(station) + overlap; },
+                [](float) { return foundation; });
+
+        auto middle = (stretchFrom + end) * 0.5f;
+        bridge.footprints.add({middle,
+                               (edges.left + edges.right) * 0.5f,
+                               end - stretchFrom,
+                               edges.right - edges.left,
+                               bridge.road.heightAt(middle)});
+    }
+
+    bridge.footprints.add({(firstStep + start) * 0.5f,
+                           0.f,
+                           start - firstStep,
+                           wallWidth,
+                           brooklynPromenadeAt(bridge, firstStep)});
+}
+
 void addBrooklynPromenadeStretch(
     Bridge& bridge, float from, float to, SrgbColour top, SrgbColour side)
 {
@@ -442,6 +485,7 @@ void addBrooklynRoadway(Bridge& bridge)
         addBrooklynStretch(bridge, stretch);
 
     addBrooklynThickening(bridge);
+    addBrooklynAbutment(bridge);
     addBrooklynBar(bridge, {start, end, innerKerb, innerKerbWidth, innerKerbHeight});
     addBrooklynBar(bridge,
                    {cycleStart, end, -innerKerb, innerKerbWidth, innerKerbHeight});

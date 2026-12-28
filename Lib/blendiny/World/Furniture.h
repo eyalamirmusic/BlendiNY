@@ -132,6 +132,6 @@ struct Furniture
 
     // Holds the type named after the kind. Hydrants, phone kiosks and newsstands
     // have none, and both subway kinds have a SubwayEntrance.
-    Detail detail;
+    Detail detail {};
 };
 } // namespace blendiny::World

@@ -98,6 +98,14 @@ struct Road
     // The roads beside this one that merge into it. They are not joiningRoads.
     eacp::Vector<RoadIndex> mergingRoads;
 
+    // Where a lane forks, two roads lie on it, one for each way on. Their vehicles
+    // are in one queue. The roads before them lead to the first only.
+    std::optional<RoadIndex> twin;
+    bool isSecondTwin = false;
+
+    // The other road that starts where this one does, after a fork.
+    std::optional<RoadIndex> startsBeside;
+
     // The end of the lane, before any corner.
     World::PointXZ laneEnd;
     World::PointXZ laneEndDirection;
@@ -138,6 +146,9 @@ public:
     // By the id of its lane.
     std::optional<RoadIndex> find(int id) const;
 
+    // The road itself, or its twin for some of the vehicles, by their number.
+    RoadIndex wayOf(int vehicleNumber, RoadIndex road) const;
+
     // The direction eases through bends, and from one road into the next. A distance
     // off the road counts as its nearest end.
     RoadPose poseAt(RoadPlace place) const;
@@ -146,6 +157,7 @@ private:
     void add(Road road);
     void connect(RoadIndex from, RoadIndex to);
     void merge(RoadIndex from, RoadIndex to);
+    void fork(RoadIndex first, RoadIndex second);
 
     // Lets vehicles take turns where a bend brings two lanes of a stream together.
     void separateNarrowLanes();

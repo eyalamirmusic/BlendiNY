@@ -4,10 +4,9 @@ target_include_directories(blendiny-pedestrians PUBLIC ${CMAKE_CURRENT_LIST_DIR}
 
 target_link_libraries(blendiny-pedestrians
         PUBLIC blendiny-bridges blendiny-movement blendiny-traffic blendiny-world
-        PRIVATE blendiny-shapes)
+        PRIVATE blendiny-gamedata blendiny-shapes)
 
 target_sources(blendiny-pedestrians PRIVATE
-        BridgeObstacles.cpp
         CarInTheWay.cpp
         CrossingPath.cpp
         CrossingWalkers.cpp
@@ -18,7 +17,9 @@ target_sources(blendiny-pedestrians PRIVATE
         PersonShape.cpp
         PersonSkeleton.cpp
         PushedPeople.cpp
-        RoutesAtBridges.cpp
+        RecordedStride.cpp
+        RouteObstacles.cpp
+        RoutesRoundObstacles.cpp
         SidewalkRoom.cpp
         SidewalkRoute.cpp
         SidewalkRoutes.cpp

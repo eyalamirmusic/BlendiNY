@@ -6,6 +6,7 @@ nano_add_executable(BridgesTests
             BridgesTests.cpp
             BrooklynBridgeTests.cpp
             BrooklynCablesTests.cpp
+            BrooklynRampsTests.cpp
             BrooklynTowersTests.cpp
             GeorgeWashingtonTowersTests.cpp
             QueensboroLanesTests.cpp

@@ -78,10 +78,11 @@ public:
                 bridge.worldAt(footprint.offset, footprint.station);
             const auto shortestSide = std::min(footprint.width, footprint.length);
 
-            addBlock({.position = position, .yaw = bridge.frame.turn},
-                     {.width = footprint.width,
-                      .depth = footprint.length,
-                      .radius = std::min(0.45, shortestSide * 0.5)});
+            addBlock(
+                {.position = position, .yaw = bridge.frame.turn - footprint.heading},
+                {.width = footprint.width,
+                 .depth = footprint.length,
+                 .radius = std::min(0.45, shortestSide * 0.5)});
         }
     }
 
@@ -94,7 +95,31 @@ public:
                 {.position = frame.toWorld({block.x, block.z}), .yaw = amenity.yaw},
                 {.width = block.width,
                  .depth = block.depth,
-                 .radius = std::min(0.24, block.depth * 0.5)});
+                 .radius = std::min({0.24, block.width * 0.5, block.depth * 0.5})});
+    }
+
+    void addPier(const World::Ring& ring)
+    {
+        constexpr auto widest = 2.0;
+
+        if (ring.size() != 4)
+            return;
+
+        const auto alongX = ring[1].x - ring[0].x;
+        const auto alongZ = ring[1].z - ring[0].z;
+        const auto width = std::hypot(alongX, alongZ);
+        const auto depth = std::hypot(ring[2].x - ring[1].x, ring[2].z - ring[1].z);
+        const auto shortestSide = std::min(width, depth);
+
+        if (shortestSide > widest)
+            return;
+
+        addBlock({.position = {(ring[0].x + ring[2].x) * 0.5f,
+                               (ring[0].z + ring[2].z) * 0.5f},
+                  .yaw = std::atan2(-alongZ, alongX)},
+                 {.width = width,
+                  .depth = depth,
+                  .radius = std::min(0.45, shortestSide * 0.5)});
     }
 
     Movement::Posts collected() const { return Movement::Posts {posts}; }
@@ -204,7 +229,8 @@ private:
 } // namespace
 
 Movement::Posts solidPostsOf(const eacp::Vector<World::Tile>& tiles,
-                             const eacp::Vector<Bridges::Bridge>& bridges)
+                             const eacp::Vector<Bridges::Bridge>& bridges,
+                             const eacp::Vector<World::Ring>& streetWalls)
 {
     auto collector = PostCollector {};
 
@@ -219,6 +245,9 @@ Movement::Posts solidPostsOf(const eacp::Vector<World::Tile>& tiles,
 
     for (const auto& bridge: bridges)
         collector.add(bridge);
+
+    for (const auto& ring: streetWalls)
+        collector.addPier(ring);
 
     return collector.collected();
 }

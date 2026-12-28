@@ -81,6 +81,7 @@ Footprint::Footprint(const World::Building& building)
     , outline(building.outline)
     , holes(building.holes)
     , bounds(PlanBounds::of(building.outline))
+    , blocksRoads(building.blocksRoads)
 {
 }
 
@@ -181,7 +182,8 @@ eacp::Span<const std::uint32_t> Footprints::buildingsInCell(int cell) const
     return {cellBuildings.getVector().data() + start, end - start};
 }
 
-bool Footprints::contains(PointXZ point) const
+template <typename Condition>
+bool Footprints::anyInCellOf(PointXZ point, Condition&& condition) const
 {
     if (buildings.empty() || !cityBounds.contains(point))
         return false;
@@ -191,7 +193,20 @@ bool Footprints::contains(PointXZ point) const
 
     return std::ranges::any_of(buildingsInCell(row * columns + column),
                                [&](std::uint32_t index)
-                               { return buildings[(int) index].contains(point); });
+                               { return condition(buildings[(int) index]); });
+}
+
+bool Footprints::contains(PointXZ point) const
+{
+    return anyInCellOf(
+        point, [&](const Footprint& building) { return building.contains(point); });
+}
+
+bool Footprints::blocksRoadAt(PointXZ point) const
+{
+    return anyInCellOf(point,
+                       [&](const Footprint& building)
+                       { return building.blocksRoads && building.contains(point); });
 }
 
 eacp::Vector<const Footprint*> Footprints::buildingsNear(PointXZ point,

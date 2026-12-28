@@ -171,6 +171,55 @@ auto tRoadUnderBuilding = test("CarContact/aRoadLeadsUnderABuilding") = []
     check(!world.canStand({(float) flatX + 70.f, 80.f}, 0.f));
 };
 
+auto tRoadBlocked = test("CarContact/aBuildingThatBlocksRoadsStopsACar") = []
+{
+    auto building = World::Building {};
+    building.outline = band((float) flatX + 60.f, (float) flatX + 80.f);
+    building.blocksRoads = true;
+    auto world = worldOf({{Surface::Asphalt}}, {building});
+    auto inside = PointXZ {(float) flatX + 70.f, 80.f};
+
+    check(!world.isRoad(inside));
+    check(!world.canDrive(inside));
+    check(world.isInsideBuilding(inside));
+
+    for (auto speed: {0.0, 10.0, 20.0})
+    {
+        auto car = carAt(50.0, 80.0, eastwards, speed);
+
+        check(staysOnFreeGround(car, fullThrottle, world, 8.0));
+        check(tileX(car) + bumper < 60.0 + floatStep);
+        check(tileX(car) + bumper > 59.9);
+        check(car.lastHit.has_value());
+    }
+};
+
+auto tLikeAWall = test("CarContact/aBlockedRoadIsLikeAnyWall") = []
+{
+    auto building = World::Building {};
+    building.outline = band((float) (flatX + wallX), (float) flatX + 120.f);
+    building.blocksRoads = true;
+    auto blockedRoad = worldOf({{Surface::Asphalt}}, {building});
+    auto walledPaving = walledWorld();
+
+    for (auto speed: {5.0, 12.0, 24.0})
+        for (auto angle: {-0.8, 0.0, 0.3})
+        {
+            auto onRoad = carAt(90.0, 80.0, eastwards + angle, speed);
+            auto onPaving = onRoad;
+
+            for (auto frame = 0; frame < 180; ++frame)
+            {
+                onRoad.advance(fullThrottle, {}, blockedRoad, 1.0 / 60.0);
+                onPaving.advance(fullThrottle, {}, walledPaving, 1.0 / 60.0);
+                check(onRoad.x == onPaving.x && onRoad.z == onPaving.z);
+                check(onRoad.yaw == onPaving.yaw && onRoad.speed == onPaving.speed);
+            }
+
+            check(onRoad.lastHit.has_value());
+        }
+};
+
 auto tWall = test("CarContact/noSampledPointEntersAWall") = []
 {
     auto world = walledWorld();

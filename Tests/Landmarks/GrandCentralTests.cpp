@@ -12,6 +12,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <utility>
 
 namespace GrandCentralTests
 {
@@ -22,6 +23,10 @@ using Landmarks::Frame;
 using World::PointXZ;
 
 constexpr auto terminalBin = 1035381;
+
+// South of the terrace, in the terminal's axes.
+constexpr auto viaductStart = 58.f;
+
 constexpr auto quarterTurn = std::numbers::pi_v<float> * 0.5f;
 constexpr auto glass = Shapes::SrgbColour {0x30, 0x40, 0x4a};
 
@@ -152,6 +157,40 @@ struct View
         return nearest;
     }
 
+    // As a share of the way from one point to the other, above 1 beyond it.
+    float firstHitOn(const Vec3& from, const Vec3& to) const
+    {
+        auto way = to - from;
+        auto nearest = std::numeric_limits<float>::max();
+
+        for (auto first = 0; first < mesh.indices.size(); first += 3)
+        {
+            auto corner = [&](int index)
+            { return mesh.vertices[(int) mesh.indices[first + index]].position; };
+
+            auto a = corner(0);
+            auto ab = corner(1) - a;
+            auto ac = corner(2) - a;
+            auto normal = cross(way, ac);
+            auto slant = dot(ab, normal);
+
+            if (std::abs(slant) < 1e-7f)
+                continue;
+
+            auto start = from - a;
+            auto alongAb = dot(start, normal) / slant;
+            auto other = cross(start, ab);
+            auto alongAc = dot(way, other) / slant;
+            auto share = dot(ac, other) / slant;
+
+            if (alongAb >= 0.f && alongAc >= 0.f && alongAb + alongAc <= 1.f
+                && share > 0.f)
+                nearest = std::min(nearest, share);
+        }
+
+        return nearest;
+    }
+
     Shapes::RoofDetailMesh mesh;
 };
 
@@ -253,8 +292,10 @@ auto tGround = test("GrandCentral/theGroundIsMetWithoutGaps") = []
 
     for (auto& ring: terminal().streetWalls)
         for (auto corner: ring)
-            check(isNear(
-                terrain().heightAt(terminal().frame.toWorld(corner)), base, 0.02));
+            check(corner.z > viaductStart
+                  || isNear(terrain().heightAt(terminal().frame.toWorld(corner)),
+                            base,
+                            0.02));
 
     auto lowest = std::numeric_limits<float>::max();
     auto view = View {walls.front()};
@@ -265,6 +306,84 @@ auto tGround = test("GrandCentral/theGroundIsMetWithoutGaps") = []
     check(isNear(lowest, -3.0));
 };
 
+auto tViaductGround = test("GrandCentral/theViaductStandsOnTheGround") = []
+{
+    constexpr auto kerbHeight = 0.15f;
+    constexpr auto pierFoot = -1.27f;
+    constexpr auto rampStart = 170.83f;
+    constexpr auto rampEnd = 228.83f;
+
+    auto base = terrain().heightAt(terminal().frame.centre);
+    auto numPierCorners = 0;
+
+    auto roadAt = [&](PointXZ point)
+    {
+        auto& frame = terminal().frame;
+        return terrain().heightAt(frame.toWorld(point)) - base - kerbHeight;
+    };
+
+    for (auto& ring: terminal().streetWalls)
+        for (auto corner: ring)
+            if (corner.z > viaductStart && corner.z < rampStart - 0.5f)
+            {
+                ++numPierCorners;
+                check(roadAt(corner) > pierFoot);
+            }
+
+    check(numPierCorners > 8);
+
+    for (auto x: {-4.56f, 5.3f})
+        for (auto z = rampStart; z <= rampEnd; z += 2.f)
+        {
+            auto share = (z - rampStart) / (rampEnd - rampStart);
+            check(roadAt({x, z}) > std::lerp(-1.2f, 1.f, share));
+        }
+
+    // Nobody trips where the ramp meets Park Avenue.
+    for (auto x: {-4.f, 0.f, 4.f})
+        check(std::abs(roadAt({x, rampEnd}) - 2.4f) < 0.45f);
+};
+
+auto tClock = test("GrandCentral/theClockIsSeenFrom40thStreet") = []
+{
+    constexpr auto dialHeight = 36.99f;
+    constexpr auto dialFront = 44.67f;
+    constexpr auto eyeHeight = 1.7f;
+
+    auto view = View {{.frame = {}}};
+    auto base = terrain().heightAt(terminal().frame.centre);
+
+    // The middle of Park Avenue and its two sidewalks.
+    for (auto eyeX: {-14.f, 0.f, 14.f})
+        for (auto [across, up]: {std::pair {0.6f, 1.3f},
+                                 std::pair {-1.5f, 0.3f},
+                                 std::pair {0.3f, -1.5f}})
+        {
+            auto ground =
+                terrain().heightAt(terminal().frame.toWorld({eyeX, 236.f}));
+            auto eye = Vec3 {eyeX, ground - base + eyeHeight, 236.f};
+            auto aim = Vec3 {0.12f + across, dialHeight + up, dialFront};
+            auto share = view.firstHitOn(eye, aim);
+            check(isNear(share, 1.0, 0.002));
+        }
+};
+
+auto tStreetClear = test("GrandCentral/42ndStreetIsClearUnderTheDeck") = []
+{
+    constexpr auto southCurb = 87.f;
+    constexpr auto headroom = 3.2f;
+    auto view = View {{.frame = {}}};
+
+    for (auto& ring: terminal().streetWalls)
+        for (auto corner: ring)
+            check(corner.z < 57.7f || corner.z > southCurb);
+
+    // Nothing hangs into the way of a truck or of whoever walks there.
+    for (auto z = 58.f; z < 92.f; z += 0.37f)
+        for (auto up = 0.05f; up < headroom; up += 0.4f)
+            check(view.firstHitOn({-30.f, up, z}, {30.f, up, z}) > 1.f);
+};
+
 auto tSize = test("GrandCentral/isAsHighAndWideAsTheOriginal") = []
 {
     auto bounds = EACPModels::Bounds {};
@@ -273,13 +392,14 @@ auto tSize = test("GrandCentral/isAsHighAndWideAsTheOriginal") = []
     for (auto& vertex: view.mesh.vertices)
         bounds.include(vertex.position);
 
-    check(isNear(bounds.maximum.y, 33.97));
+    // Mercury's hat, and the foot of the ramp.
+    check(isNear(bounds.maximum.y, 47.8, 0.1));
     check(isNear(bounds.maximum.x, 47.54));
     check(isNear(bounds.minimum.x, -47.54));
-    check(isNear(bounds.maximum.z, 57.65));
+    check(isNear(bounds.maximum.z, 228.83));
 };
 
-auto tInTile = test("GrandCentral/touchesNoOtherTile") = []
+auto tInTile = test("GrandCentral/onlyTheViaductLeavesTheTile") = []
 {
     check(tilesBelow().size() == 1);
 
@@ -289,6 +409,11 @@ auto tInTile = test("GrandCentral/touchesNoOtherTile") = []
 
     for (auto& vertex: mesh.vertices)
     {
+        auto place = PointXZ {vertex.position.x, vertex.position.z};
+
+        if (localOf(terminal().frame, place).z > viaductStart)
+            continue;
+
         auto x = vertex.position.x - origin.x;
         auto z = vertex.position.z - origin.z;
         check(std::min(x, z) > 0.f);
@@ -316,7 +441,7 @@ auto tDrawnOnce = test("GrandCentral/replacesTheOldWalls") = []
          + whole.walls.indices.size() - others.walls.indices.size())
         / 3;
     check(numTriangles > 5000);
-    check(numTriangles < 20000);
+    check(numTriangles < 30000);
 };
 
 // Walks along the terminal's own axes for longer than it takes to reach a wall.
@@ -327,7 +452,14 @@ PointXZ endOfWalk(PointXZ start, double yaw)
 
     static const auto world = []
     {
-        auto tiles = tilesBelow();
+        // With the streets below the viaduct.
+        auto tiles = World::TileArchive::embedded().loadAll();
+        tiles.eraseIf(
+            [](const World::Tile& tile)
+            {
+                auto [i, j] = tilesBelow().front().key;
+                return std::abs(tile.key.i - i) > 1 || std::abs(tile.key.j - j) > 1;
+            });
 
         for (auto& tile: tiles)
         {
@@ -372,6 +504,17 @@ auto tSolid = test("GrandCentral/aWalkerIsStoppedByItsWalls") = []
         check(isNear(endOfWalk({50.f, z}, -east).x, 42.985f + clearance, nearly));
         check(isNear(endOfWalk({-50.f, z}, east).x, -42.985f - clearance, nearly));
     }
+};
+
+auto tUnderTheDeck = test("GrandCentral/aWalkerCrossesUnderTheViaduct") = []
+{
+    constexpr auto east = std::numbers::pi * 0.5;
+    constexpr auto clearance = (float) Movement::CollisionWorld::wallClearance;
+
+    for (auto z: {60.f, 68.f, 76.f, 84.f, 91.f, 155.f, 165.f})
+        check(endOfWalk({-10.f, z}, east).x > 6.f);
+
+    check(isNear(endOfWalk({-7.f, 200.f}, east).x, -4.70f - clearance, 0.03));
 };
 
 auto tOpenHall = test("GrandCentral/theOpenHallLeadsToTheDoors") = []

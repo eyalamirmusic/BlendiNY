@@ -122,8 +122,8 @@ private:
 
         EACPModels::Blocks::GpuMesh nearMesh;
         EACPModels::Blocks::GpuMesh farMesh;
-        EACPModels::Blocks::GpuMesh closeMesh;
-        std::optional<eacp::GPU::Texture> leafImage;
+        EACPModels::Blocks::GpuMesh closeMesh {};
+        std::optional<eacp::GPU::Texture> leafImage {};
         std::int64_t leafImageBytes = 0;
         CrownShape crown;
 

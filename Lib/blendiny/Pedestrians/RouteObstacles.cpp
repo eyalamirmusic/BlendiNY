@@ -1,7 +1,9 @@
-#include "BridgeObstacles.h"
+#include "RouteObstacles.h"
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <utility>
 #include <variant>
 
 namespace blendiny::Pedestrians
@@ -31,49 +33,42 @@ bool boundsMeet(const Movement::PlanBounds& a,
            && b.lowest.z <= a.highest.z + margin;
 }
 
-PlanQuad quadOf(const Bridges::Bridge& bridge, const Bridges::Footprint& footprint)
+PlanArea areaOf(const Bridges::Bridge& bridge, const Bridges::Footprint& footprint)
 {
     auto cornerAt = [&](float across, float along)
     {
-        return bridge.worldAt(footprint.offset + across * footprint.width * 0.5f,
-                              footprint.station + along * footprint.length * 0.5f);
+        auto [offset, station] = footprint.placeAt(along * 0.5f, across * 0.5f);
+        return bridge.worldAt(offset, station);
     };
 
-    return PlanQuad {{cornerAt(-1.f, -1.f),
+    return PlanArea {{cornerAt(-1.f, -1.f),
                       cornerAt(1.f, -1.f),
                       cornerAt(1.f, 1.f),
                       cornerAt(-1.f, 1.f)}};
 }
 } // namespace
 
-PlanQuad::PlanQuad(const std::array<World::PointXZ, 4>& cornersToUse)
-    : corners(cornersToUse)
-    , bounds {corners[0], corners[0]}
+PlanArea::PlanArea(World::Ring cornersToUse)
+    : corners(std::move(cornersToUse))
+    , bounds(Movement::PlanBounds::of(corners))
 {
-    for (auto corner: corners)
-        bounds = bounds.joinedWith({corner, corner});
 }
 
-double PlanQuad::distanceTo(Movement::PlanVector point) const
+double PlanArea::distanceTo(Movement::PlanVector point) const
 {
-    auto nearest = distanceToEdge(point, corners[3], corners[0]);
-    auto numLeft = 0;
-    auto numRight = 0;
+    if (Movement::isInside(corners, point.rounded()))
+        return 0.0;
 
-    for (auto index = 0; index < 4; ++index)
+    auto nearest = std::numeric_limits<double>::infinity();
+    auto previous = corners.back();
+
+    for (auto corner: corners)
     {
-        auto a = corners[index];
-        auto b = corners[(index + 1) % 4];
-        auto turn = ((double) b.x - a.x) * (point.z - a.z)
-                    - ((double) b.z - a.z) * (point.x - a.x);
-
-        numLeft += turn <= 0.0;
-        numRight += turn >= 0.0;
-        nearest = std::min(nearest, distanceToEdge(point, a, b));
+        nearest = std::min(nearest, distanceToEdge(point, previous, corner));
+        previous = corner;
     }
 
-    auto isInside = numLeft == 4 || numRight == 4;
-    return isInside ? 0.0 : nearest;
+    return nearest;
 }
 
 double DeckStretch::topAt(Movement::PlanVector point) const
@@ -83,19 +78,23 @@ double DeckStretch::topAt(Movement::PlanVector point) const
     return std::lerp(startTop, endTop, std::clamp(along / length, 0.0, 1.0));
 }
 
-BridgeObstacles::BridgeObstacles(const Movement::CollisionWorld& worldToUse)
+RouteObstacles::RouteObstacles(const Movement::CollisionWorld& worldToUse)
     : world(&worldToUse)
 {
 }
 
-BridgeObstacles::BridgeObstacles(const eacp::Vector<Bridges::Bridge>& bridges,
-                                 const Movement::CollisionWorld& worldToUse)
+RouteObstacles::RouteObstacles(const eacp::Vector<Bridges::Bridge>& bridges,
+                               const eacp::Vector<World::Ring>& walls,
+                               const Movement::CollisionWorld& worldToUse)
     : world(&worldToUse)
 {
+    for (auto& ring: walls)
+        solids.add(PlanArea {ring});
+
     for (auto& bridge: bridges)
     {
         for (auto& footprint: bridge.footprints)
-            supports.add(quadOf(bridge, footprint));
+            solids.add(areaOf(bridge, footprint));
 
         for (auto& piece: bridge.pieces)
             for (auto& solid: piece.solids)
@@ -104,7 +103,7 @@ BridgeObstacles::BridgeObstacles(const eacp::Vector<Bridges::Bridge>& bridges,
     }
 }
 
-void BridgeObstacles::add(const Bridges::Bridge& bridge, const Landmarks::Deck& deck)
+void RouteObstacles::add(const Bridges::Bridge& bridge, const Landmarks::Deck& deck)
 {
     auto sideOf = [&](const Landmarks::Deck::Station& station, float metres)
     {
@@ -126,7 +125,7 @@ void BridgeObstacles::add(const Bridges::Bridge& bridge, const Landmarks::Deck& 
         if (length == 0.0)
             continue;
 
-        auto stretch = DeckStretch {.quad = PlanQuad {{sideOf(from, from.left),
+        auto stretch = DeckStretch {.area = PlanArea {{sideOf(from, from.left),
                                                        sideOf(from, from.right),
                                                        sideOf(to, to.right),
                                                        sideOf(to, to.left)}},
@@ -144,44 +143,44 @@ void BridgeObstacles::add(const Bridges::Bridge& bridge, const Landmarks::Deck& 
 }
 
 // The ground may rise between the corners, but not by much.
-bool BridgeObstacles::canBeLow(const DeckStretch& deck) const
+bool RouteObstacles::canBeLow(const DeckStretch& deck) const
 {
     constexpr auto steepestRise = 4.0;
 
     auto highestGround = -1000.f;
 
-    for (auto corner: deck.quad.corners)
+    for (auto corner: deck.area.corners)
         highestGround = std::max(highestGround, world->floorHeight(corner));
 
     return std::min(deck.startTop, deck.endTop) - deck.depth
            < highestGround + headroom + steepestRise;
 }
 
-std::optional<BridgeObstacles>
-    BridgeObstacles::within(const Movement::PlanBounds& area, float margin) const
+std::optional<RouteObstacles>
+    RouteObstacles::within(const Movement::PlanBounds& area, float margin) const
 {
-    auto found = BridgeObstacles {*world};
+    auto found = RouteObstacles {*world};
 
-    for (auto& support: supports)
-        if (boundsMeet(support.bounds, area, margin))
-            found.supports.add(support);
+    for (auto& solid: solids)
+        if (boundsMeet(solid.bounds, area, margin))
+            found.solids.add(solid);
 
     for (auto& deck: lowDecks)
-        if (boundsMeet(deck.quad.bounds, area, margin))
+        if (boundsMeet(deck.area.bounds, area, margin))
             found.lowDecks.add(deck);
 
-    if (found.supports.empty() && found.lowDecks.empty())
+    if (found.solids.empty() && found.lowDecks.empty())
         return {};
 
     for (auto& deck: decks)
-        if (boundsMeet(deck.quad.bounds, area, margin))
+        if (boundsMeet(deck.area.bounds, area, margin))
             found.decks.add(deck);
 
     return found;
 }
 
-bool BridgeObstacles::isLowAt(const DeckStretch& deck,
-                              Movement::PlanVector point) const
+bool RouteObstacles::isLowAt(const DeckStretch& deck,
+                             Movement::PlanVector point) const
 {
     constexpr auto nothingToTripOver = 0.02;
 
@@ -190,23 +189,23 @@ bool BridgeObstacles::isLowAt(const DeckStretch& deck,
     return top > ground + nothingToTripOver && top - deck.depth < ground + headroom;
 }
 
-bool BridgeObstacles::isBlocked(Movement::PlanVector point, double clearance) const
+bool RouteObstacles::isBlocked(Movement::PlanVector point, double clearance) const
 {
-    auto isNear = [&](const PlanQuad& quad)
+    auto isNear = [&](const PlanArea& area)
     {
-        return quad.bounds.contains(point.rounded(), (float) clearance)
-               && quad.distanceTo(point) < clearance;
+        return area.bounds.contains(point.rounded(), (float) clearance)
+               && area.distanceTo(point) < clearance;
     };
 
-    return std::ranges::any_of(supports, isNear)
+    return std::ranges::any_of(solids, isNear)
            || std::ranges::any_of(
                lowDecks,
                [&](const DeckStretch& deck)
-               { return isNear(deck.quad) && isLowAt(deck, point); });
+               { return isNear(deck.area) && isLowAt(deck, point); });
 }
 
-bool BridgeObstacles::isAlongDeck(Movement::PlanVector point,
-                                  World::PointXZ direction) const
+bool RouteObstacles::isAlongDeck(Movement::PlanVector point,
+                                 World::PointXZ direction) const
 {
     constexpr auto cosineOfSameWay = 0.94;
 
@@ -217,8 +216,8 @@ bool BridgeObstacles::isAlongDeck(Movement::PlanVector point,
             auto cosine =
                 direction.x * deck.direction.x + direction.z * deck.direction.z;
             return std::abs(cosine) > cosineOfSameWay
-                   && deck.quad.bounds.contains(point.rounded())
-                   && deck.quad.distanceTo(point) == 0.0;
+                   && deck.area.bounds.contains(point.rounded())
+                   && deck.area.distanceTo(point) == 0.0;
         });
 }
 } // namespace blendiny::Pedestrians

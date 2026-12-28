@@ -509,7 +509,7 @@ private:
 // Relative to a marking's frame.
 struct StrokeShape
 {
-    StreetPoint centre;
+    StreetPoint centre {};
     double length = 0.0;
     double width = 0.0;
     PaintSymbol symbol = PaintSymbol::None;

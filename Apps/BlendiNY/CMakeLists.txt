@@ -4,6 +4,9 @@ eacp_add_app(BlendiNY
         CitySound.cpp
         CityTraffic.cpp
         CityView.cpp
+        CreditsLayout.cpp
+        CreditsRenderer.cpp
+        CreditsScreen.cpp
         LoadedCity.cpp
         Main.cpp
         MovedParkedCars.cpp
@@ -17,6 +20,7 @@ eacp_add_app(BlendiNY
 
 target_link_libraries(BlendiNY PRIVATE
         blendiny-city
+        blendiny-credits
         blendiny-gamedata
         blendiny-pedestrians
         blendiny-shapes
@@ -27,9 +31,15 @@ target_link_libraries(BlendiNY PRIVATE
         eacp-gpu
         eacp-models
         eacp-models-blocks
+        eacp-ui
         MakeASound::MSamplerPlayer)
 
 set_target_properties(BlendiNY PROPERTIES MACOSX_BUNDLE TRUE)
+
+# Prebuilt: the .icns eacp makes from an IMAGE shows noise at 16 and 32 pixels.
+eacp_set_app_icon(BlendiNY
+        ICNS "${CMAKE_CURRENT_SOURCE_DIR}/Icon/Icon.icns"
+        ICO "${CMAKE_CURRENT_SOURCE_DIR}/Icon/Icon.ico")
 
 eacp_set_gui_subsystem(BlendiNY)
 set_default_target_setting(BlendiNY)

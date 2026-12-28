@@ -1,6 +1,6 @@
-#include "RoutesAtBridges.h"
+#include "RoutesRoundObstacles.h"
 
-#include "BridgeObstacles.h"
+#include "RouteObstacles.h"
 #include "WalkerMotion.h"
 
 #include <algorithm>
@@ -14,10 +14,10 @@ namespace
 {
 using Movement::PlanVector;
 
-constexpr auto spareAtBridges = 0.03;
+constexpr auto spareAtObstacles = 0.03;
 constexpr auto lineToWall =
-    widestLane + Movement::CollisionWorld::wallClearance + spareAtBridges;
-constexpr auto lineToPost = widestLane + 0.246 + spareAtBridges;
+    widestLane + Movement::CollisionWorld::wallClearance + spareAtObstacles;
+constexpr auto lineToPost = widestLane + 0.246 + spareAtObstacles;
 constexpr auto lineToKerb = widestLane + 0.2;
 
 constexpr auto metresBetweenChecks = 0.25;
@@ -61,7 +61,7 @@ bool visitPlaces(const SidewalkRoute& route, RouteStretch stretch, Visit&& visit
 }
 
 std::optional<RouteStretch> firstBlockedStretch(const SidewalkRoute& route,
-                                                const BridgeObstacles& obstacles)
+                                                const RouteObstacles& obstacles)
 {
     auto blocked = std::optional<RouteStretch> {};
 
@@ -82,7 +82,7 @@ std::optional<RouteStretch> firstBlockedStretch(const SidewalkRoute& route,
     return blocked;
 }
 
-bool belongsOnBridge(const SidewalkRoute& route, const BridgeObstacles& obstacles)
+bool belongsOnBridge(const SidewalkRoute& route, const RouteObstacles& obstacles)
 {
     constexpr auto metresAlongIt = 20.0;
 
@@ -130,7 +130,7 @@ class SideStepFinder
 {
 public:
     SideStepFinder(const SidewalkRoute& routeToUse,
-                   const BridgeObstacles& obstaclesToUse,
+                   const RouteObstacles& obstaclesToUse,
                    const Movement::CollisionWorld& worldToUse)
         : route(routeToUse)
         , obstacles(obstaclesToUse)
@@ -214,7 +214,7 @@ private:
     }
 
     const SidewalkRoute& route;
-    const BridgeObstacles& obstacles;
+    const RouteObstacles& obstacles;
     const Movement::CollisionWorld& world;
 };
 
@@ -288,7 +288,7 @@ void apply(const SideStep& sideStep, SidewalkRoute& route)
 
 // False where there is no way.
 bool goRound(SidewalkRoute& route,
-             const BridgeObstacles& obstacles,
+             const RouteObstacles& obstacles,
              const Movement::CollisionWorld& world)
 {
     constexpr auto mostSideSteps = 40;
@@ -312,13 +312,14 @@ bool goRound(SidewalkRoute& route,
 }
 } // namespace
 
-void keepOffBridges(eacp::Vector<SidewalkRoute>& routes,
-                    const eacp::Vector<Bridges::Bridge>& bridges,
-                    const Movement::CollisionWorld& world)
+void keepOffObstacles(eacp::Vector<SidewalkRoute>& routes,
+                      const eacp::Vector<Bridges::Bridge>& bridges,
+                      const eacp::Vector<World::Ring>& walls,
+                      const Movement::CollisionWorld& world)
 {
     constexpr auto furthestSideways = 5.f;
 
-    auto all = BridgeObstacles {bridges, world};
+    auto all = RouteObstacles {bridges, walls, world};
 
     auto removed = eacp::Vector<int> {};
 

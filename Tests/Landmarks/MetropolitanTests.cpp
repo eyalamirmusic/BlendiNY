@@ -84,8 +84,8 @@ const RoofDetailMesh& solids()
     return mesh;
 }
 
-// How far forward the first solid is that somebody on Fifth Avenue sees there.
-float frontAt(float x, float height)
+// The largest z of the solids at x and y, in axes that `turned` changes them to.
+float nearestAt(float x, float height, Vec3 (*turned)(const Vec3&))
 {
     auto& mesh = solids();
     auto furthest = nowhere;
@@ -93,7 +93,9 @@ float frontAt(float x, float height)
     for (auto first = 0; first < mesh.indices.size(); first += 3)
     {
         auto corner = [&](int index)
-        { return mesh.vertices[(int) mesh.indices[first + index]].position; };
+        {
+            return turned(mesh.vertices[(int) mesh.indices[first + index]].position);
+        };
 
         auto a = corner(0);
         auto b = corner(1);
@@ -118,6 +120,36 @@ float frontAt(float x, float height)
     }
 
     return furthest;
+}
+
+// How far forward the first solid is that somebody on Fifth Avenue sees there.
+float frontAt(float x, float height)
+{
+    return nearestAt(x, height, [](const Vec3& point) { return point; });
+}
+
+// The same for somebody in the park, whose first solid has the smallest z.
+float parkSideAt(float x, float height)
+{
+    return -nearestAt(x,
+                      height,
+                      [](const Vec3& point)
+                      { return Vec3 {point.x, point.y, -point.z}; });
+}
+
+// The largest x, from uptown.
+float uptownSideAt(float z, float height)
+{
+    return nearestAt(z,
+                     height,
+                     [](const Vec3& point)
+                     { return Vec3 {point.z, point.y, point.x}; });
+}
+
+float roofAt(float x, float z)
+{
+    return nearestAt(
+        x, z, [](const Vec3& point) { return Vec3 {point.x, point.z, point.y}; });
 }
 
 auto tArches = test("Metropolitan/threeArchesOpenBetweenFourPairsOfColumns") = []
@@ -166,6 +198,101 @@ auto tSteps = test("Metropolitan/theStepsClimbToTheDoors") = []
 
     check(isNear(frontAt(0.3f, 0.02f), 103.06, 0.01));
     check(isNear(frontAt(0.3f, 3.6f), 90.62, 0.01));
+};
+
+auto tLowRoofs = test("Metropolitan/theRoofsTowardsTheParkAreLow") = []
+{
+    for (auto x = -155.f; x < 156.f; x += 3.1f)
+    {
+        for (auto z = -96.f; z < 0.f; z += 3.1f)
+            check(roofAt(x, z) < 19.5f);
+
+        for (auto z = 0.f; z < 44.f; z += 3.1f)
+            check(roofAt(x, z) < 21.5f);
+    }
+
+    check(museum().tiers.size() == 1);
+    check(isNear(museum().tiers[0].top, 12.74, 0.001));
+};
+
+auto tPyramid = test("Metropolitan/theLehmanWingHasAPyramidOnItsTerrace") = []
+{
+    constexpr auto middle = PointXZ {-0.8f, -68.65f};
+    constexpr auto radius = 11.54f;
+    constexpr auto terrace = 13.375f;
+    constexpr auto apex = 18.84f;
+
+    check(isNear(roofAt(middle.x + 0.02f, middle.z + 0.01f), apex, 0.2));
+
+    for (auto across: {-1.f, 1.f})
+        for (auto along: {-1.f, 1.f})
+        {
+            auto roofOut = [&](float share)
+            {
+                auto offset = radius * share * 0.5f;
+                return roofAt(middle.x + across * offset, middle.z + along * offset);
+            };
+
+            check(isNear(roofOut(0.5f), (apex + terrace) * 0.5f, 0.02));
+            check(isNear(roofOut(1.1f), terrace, 0.01));
+        }
+};
+
+auto tDendur = test("Metropolitan/dendursGlassLeansBackFromItsFootToTheRoof") = []
+{
+    constexpr auto floor = 3.656f;
+    constexpr auto ceiling = 17.768f;
+
+    for (auto z: {-9.f, 10.f, 31.f, 48.f})
+    {
+        for (auto height: {5.f, 9.f, 13.f, 17.f})
+        {
+            auto share = (height - floor) / (ceiling - floor);
+            auto glass = std::lerp(146.913f, 142.416f, share);
+            check(isNear(uptownSideAt(z, height), glass, 0.02));
+        }
+
+        check(isNear(uptownSideAt(z, 1.f), 147.25, 0.15));
+    }
+
+    for (auto ridge = 0; ridge < 6; ++ridge)
+    {
+        auto z = -5.828f + 10.002f * (float) ridge;
+        check(isNear(roofAt(118.f, z + 0.01f), 19.44, 0.02));
+        check(roofAt(118.f, z + 4.7f) < 18.45f);
+    }
+};
+
+auto tAmericanWing = test("Metropolitan/theAmericanWingHasGlassTowardsThePark") = []
+{
+    for (auto x: {93.f, 114.f, 136.f})
+        for (auto height: {1.1f, 7.f, 12.f})
+            check(isNear(parkSideAt(x, height), -76.25, 0.01));
+
+    check(parkSideAt(90.f, 7.f) > -76.f);
+    check(parkSideAt(138.f, 7.f) > -76.f);
+};
+
+auto tRearWalls = test("Metropolitan/walkersMeetTheRearWhereItsWallsAre") = []
+{
+    auto& drawn = museum().tiers[0].outline;
+    auto& walked = museum().streetWalls[0];
+    auto numBesideDendur = 0;
+
+    for (auto corner: walked)
+    {
+        auto isDrawn = std::ranges::any_of(
+            drawn,
+            [&](auto& other) { return corner.x == other.x && corner.z == other.z; });
+
+        if (!isDrawn)
+        {
+            ++numBesideDendur;
+            check(corner.z > 49.f);
+        }
+    }
+
+    check(numBesideDendur == 1);
 };
 
 void checkClosed(const Landmarks::Solid& solid, const Landmarks::Frame& axis)

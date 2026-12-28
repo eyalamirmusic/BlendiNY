@@ -57,4 +57,25 @@ Slab archedPanel(const Panel& panel);
 
 // Its rise is at least half its width.
 Slab pointedPanel(const Panel& panel);
+
+// A raised band around a round-headed opening, whose middle is on the solids' axis.
+struct ArchMoulding
+{
+    // Where its two straight sides start, at the springing if it has none.
+    float foot = 0.f;
+    float springing = 0.f;
+
+    // Of its inner edge.
+    float radius = 0.f;
+    float width = 0.f;
+
+    // As a panel's.
+    float wall = 0.f;
+    float proud = 0.f;
+
+    // Edges along the head.
+    int steps = 20;
+};
+
+Sweep mouldingAround(const ArchMoulding& moulding);
 } // namespace blendiny::Landmarks

@@ -14,6 +14,9 @@ constexpr auto leaderSearchDistance = 34.0;
 constexpr auto leaderSearchSuccessors = 7;
 constexpr auto samePlaceDistance = 0.001;
 
+// How far from a fork a vehicle still has part of its body in the other way.
+constexpr auto metresBesideAfterFork = 13.0;
+
 constexpr auto brakingBehindLeader = 2.5;
 constexpr auto corneringSpeed = 4.9;
 constexpr auto brakingBeforeCorner = 2.6;
@@ -113,6 +116,11 @@ std::optional<Leader>
         for (auto index: fleet.onRoad(ahead.road))
             consider(index, roadStart + fleet[index].place.distance);
 
+        if (road.startsBeside)
+            for (auto index: fleet.onRoad(*road.startsBeside))
+                if (fleet[index].place.distance < metresBesideAfterFork)
+                    consider(index, roadStart + fleet[index].place.distance);
+
         for (auto merging: road.mergingRoads)
             for (auto index: fleet.onRoad(merging))
                 if (fleet[index].isMerging)
@@ -211,6 +219,12 @@ void drive(Vehicle& vehicle,
 
     auto metres = vehicle.speed * seconds;
     vehicle.metresTravelled += metres;
+
+    auto roadBefore = vehicle.place.road;
     vehicle.place = roads.advance(vehicle.place, metres);
+
+    if (vehicle.place.road != roadBefore)
+        vehicle.place.road =
+            roads.getGraph().wayOf(vehicle.number, vehicle.place.road);
 }
 } // namespace blendiny::Traffic

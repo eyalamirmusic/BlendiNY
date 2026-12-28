@@ -289,7 +289,7 @@ auto tBuildingColours = test("CityMeshes/eachBuildingKeepsItsOwnColours") = []
     tile.archived.buildings[1].type = 9;
     tile.archived.buildings[1].paletteVariant = greyMetal;
 
-    auto [roofs, walls, trees, details, ponds] = build(tile);
+    auto [roofs, walls, trees, details, ponds, screens] = build(tile);
     check(roofs.vertices.size() == 2 * 4);
     check(walls.vertices.size() == 2 * 4 * 4);
 
@@ -391,7 +391,7 @@ auto tMerge = test("CityMeshes/sohoIsAddedToTheArchivedTile") = []
 
     tile.sohoGround = soho.sohoGround;
     tile.sohoBuildings = soho.sohoBuildings;
-    auto [mesh, walls, trees, details, ponds] = build(tile);
+    auto [mesh, walls, trees, details, ponds, screens] = build(tile);
 
     check(mesh.vertices.size()
           == archived.groundAndRoofs.vertices.size()
@@ -431,7 +431,7 @@ auto tBounds = test("CityMeshes/boundsReachAsFarAsTheBuildings") = []
     auto tile = City::CityTile {};
     tile.archived.buildings.add(makeTower(surveyedBin, 150.f));
 
-    auto [roofs, walls, trees, details, ponds] = build(tile);
+    auto [roofs, walls, trees, details, ponds, screens] = build(tile);
     check(roofs.bounds == extentsOf(roofs));
     check(walls.bounds == extentsOf(walls));
 
@@ -454,7 +454,7 @@ auto tRoofDetails = test("CityMeshes/roofDetailsStandOnTheRoofs") = []
     {
         auto tile = City::CityTile {};
         tile.archived.buildings.add(makeTower(bin, 20.f));
-        auto [roofs, walls, trees, details, ponds] = build(tile);
+        auto [roofs, walls, trees, details, ponds, screens] = build(tile);
         auto roofHeight = roofs.bounds.maximum.y;
 
         check(details.joinedParapets.size() == 4);
@@ -491,7 +491,7 @@ auto tWinding = test("CityMeshes/trianglesFaceTheirNormals") = []
     constexpr auto binWithTank = 1000006;
     auto tile = makeTile();
     tile.archived.buildings.add(makeTower(binWithTank, 60.f));
-    auto [mesh, walls, trees, details, ponds] = build(tile);
+    auto [mesh, walls, trees, details, ponds, screens] = build(tile);
 
     check(mesh.indices.size() > 0);
     check(walls.indices.size() > 0);
@@ -506,7 +506,7 @@ auto tIndices = test("CityMeshes/trianglesKeepTheOrderOfTheShapes") = []
     auto terrain = World::Terrain::embedded();
     auto tile = makeTile();
     tile.archived.ground.add(makeRoad());
-    auto [mesh, walls, trees, details, ponds] = build(tile);
+    auto [mesh, walls, trees, details, ponds, screens] = build(tile);
 
     auto ground = Shapes::groundMeshOf(tile.archived, terrain);
     auto building = Shapes::BuildingMesh {};
@@ -692,7 +692,7 @@ auto tCity = test("CityMeshes/theWholeCityAssembles") = []
     for (auto index = 0; index < city.tiles.size(); ++index)
     {
         auto& [key, tile, roadPaint, sportsGrounds] = city.tiles[index];
-        auto& [mesh, walls, trees, details, ponds] = tile;
+        auto& [mesh, walls, trees, details, ponds, screens] = tile;
         auto origin = key.origin();
         meshes[key] = &tile;
 

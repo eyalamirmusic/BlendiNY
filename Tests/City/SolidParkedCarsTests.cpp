@@ -147,7 +147,8 @@ Walk walkAlong(const Body& firstCar, double side, double seconds)
 
 auto tAll = test("SolidParkedCars/everyDrawnCarIsSolid") = []
 {
-    check(parked().size() == 48267);
+    constexpr auto numInSoho = 286 + 131;
+    check(parked().size() == 48263 + numInSoho);
 
     for (auto& car: city().bodies)
         check(parked().isWithin({car.pose.x, car.pose.z}, 0.0));

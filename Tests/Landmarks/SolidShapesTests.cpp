@@ -1,5 +1,6 @@
 #include <blendiny/Landmarks/LandmarkEntries.h>
 #include <blendiny/Landmarks/Landmarks.h>
+#include <blendiny/Landmarks/LibertyFigure.h>
 #include <blendiny/Landmarks/OneWorldTradeMast.h>
 #include <blendiny/Landmarks/RoofsAndPanels.h>
 #include <blendiny/Landmarks/SolidShapes.h>
@@ -196,7 +197,7 @@ double volumeOf(const Part& part)
     return volume;
 }
 
-void checkNormals(const Part& part)
+void checkNormals(const Part& part, float leastLikeness = 0.9f)
 {
     auto numWrong = 0;
 
@@ -209,7 +210,7 @@ void checkNormals(const Part& part)
         {
             auto& normal =
                 part.mesh.vertices[(int) part.mesh.indices[first + corner]].normal;
-            numWrong += dot(normal, facing) < 0.9f;
+            numWrong += dot(normal, facing) < leastLikeness;
             numWrong += std::abs(eacp::Maths::length(normal) - 1.f) > 0.001f;
         }
     }
@@ -1110,12 +1111,21 @@ auto tCrown = test("SolidShapes/theEmpireStateCrownIsClosedAndFacesOutwards") = 
     }
 };
 
+const eacp::Vector<Part>& fortWithTheStatue()
+{
+    static const auto shared = partsOf(Landmarks::fortWood());
+    return shared;
+}
+
+// The smooth statue has tests of its own.
 const eacp::Vector<Part>& fortAndPedestal()
 {
     static const auto shared = []
     {
         auto fort = Landmarks::fortWood();
-        fort.solidGroups.clear();
+        auto statue = Landmark {};
+        Landmarks::addLibertyFigure(statue);
+        fort.solids.resize(fort.solids.size() - statue.solids.size());
         return partsOf(fort);
     }();
 
@@ -1218,7 +1228,17 @@ eacp::Vector<Solid> oneOfEveryShape()
         {Landmarks::Deck {.path = {{{1.1f, 2.3f, 3.1f}, -1.7f, 1.3f},
                                    {{1.1f, 2.9f, -2.7f}, -1.7f, 1.3f}},
                           .depth = 0.6f}},
-        {archway}};
+        {archway},
+        {Landmarks::Screen {
+            .middle = {0.7f, 3.f, 2.f}, .width = 4.f, .height = 2.f}},
+        {Landmarks::Screen {.middle = {0.7f, 3.f, 2.f},
+                            .width = 4.f,
+                            .height = 2.f,
+                            .bendRadius = 1.9f}},
+        {Landmarks::Screen {.middle = {0.f, 3.f, 2.f},
+                            .width = eacp::Maths::radians(360.f) * 2.f,
+                            .height = 2.f,
+                            .bendRadius = 2.f}}};
 }
 
 auto tGroupShapes =
@@ -1326,21 +1346,36 @@ auto tGroupOnSolidsAxis =
 
 void checkGroupsOf(int bin)
 {
+    // Small round statues have few corners.
+    constexpr auto likenessOnALoft = 0.3f;
+
     auto& landmark = *Landmarks::findLandmark(bin);
     auto parts = partsOf(landmark);
+    auto lofts = eacp::Vector<Part> {};
 
     for (auto& group: landmark.solidGroups)
         for (auto& place: group.places)
             for (auto& solid: group.solids)
-                parts.add(groupOf({.frame = landmark.frame}, solid, {place}));
+            {
+                auto isLoft = std::holds_alternative<Landmarks::Loft>(solid.shape);
+                auto& alike = isLoft ? lofts : parts;
+                alike.add(groupOf({.frame = landmark.frame}, solid, {place}));
+            }
 
     check(parts.size() > 500);
+
+    for (auto& part: parts)
+        checkNormals(part);
+
+    for (auto& part: lofts)
+        checkNormals(part, likenessOnALoft);
+
+    parts.addFrom(lofts);
 
     for (auto& part: parts)
     {
         check(isClosed(part.mesh));
         check(volumeOf(part) > 0.0);
-        checkNormals(part);
     }
 };
 
@@ -1349,6 +1384,75 @@ auto tCathedral = test("SolidShapes/StPatricksIsClosedAndFacesOutwards") = []
 
 auto tTerminal = test("SolidShapes/grandCentralIsClosedAndFacesOutwards") = []
 { checkGroupsOf(1035381); };
+
+auto tScreen = test("SolidShapes/aScreenShowsItsPictureBeforeItsCase") = []
+{
+    auto screen =
+        Landmarks::Screen {.picture = {.pattern = Shapes::ScreenPattern::ticker},
+                           .middle = {1.f, 6.f, 3.f},
+                           .width = 8.f,
+                           .height = 2.f,
+                           .depth = 0.5f};
+    auto part = partOf({}, {screen});
+    auto base = baseOf({});
+
+    check(part.mesh.screens.size() == 1);
+    auto& panel = part.mesh.screens[0];
+    check(panel.picture == screen.picture);
+    check(panel.width == 8.f && panel.height == 2.f);
+    check(panel.foot.size() == 2);
+    check(eacp::Maths::length(panel.foot[0] - Vec3 {-3.f, base + 5.f, 3.f})
+          < 0.001f);
+    check(eacp::Maths::length(panel.foot[1] - Vec3 {5.f, base + 5.f, 3.f}) < 0.001f);
+
+    auto& [lowest, highest] = part.bounds;
+    check(highest.z < 3.f && highest.z > 2.95f);
+    check(std::abs(lowest.z - 2.5f) < 0.001f);
+    check(std::abs(highest.x - 5.f - Landmarks::screenRim) < 0.001f);
+    check(std::abs(highest.y - base - 7.f - Landmarks::screenRim) < 0.001f);
+};
+
+auto tDrum = test("SolidShapes/aBentScreenLiesOnItsDrum") = []
+{
+    constexpr auto radius = 8.51f;
+
+    for (auto shareOfTurn: {0.25f, 1.f})
+    {
+        auto width = eacp::Maths::radians(360.f) * radius * shareOfTurn;
+        auto part = partOf({},
+                           {Landmarks::Screen {.middle = {0.f, 20.f, radius},
+                                               .width = width,
+                                               .height = 30.f,
+                                               .bendRadius = radius}});
+        auto& foot = part.mesh.screens[0].foot;
+        auto length = 0.f;
+
+        for (auto index = 0; index < foot.size(); ++index)
+        {
+            check(std::abs(std::hypot(foot[index].x, foot[index].z) - radius)
+                  < 0.001f);
+
+            if (index == 0)
+                continue;
+
+            auto middle = (foot[index] + foot[index - 1]) * 0.5f;
+            auto isBeforeTheCase = [&](const Shapes::RoofDetailVertex& vertex)
+            {
+                return std::hypot(vertex.position.x, vertex.position.z)
+                       < std::hypot(middle.x, middle.z) - 0.005f;
+            };
+
+            check(std::ranges::all_of(part.mesh.vertices, isBeforeTheCase));
+            length += eacp::Maths::length(foot[index] - foot[index - 1]);
+        }
+
+        check(std::abs(length - width) < 0.01f * width);
+
+        auto isClosedDrum = eacp::Maths::length(foot.back() - foot.front()) < 0.001f;
+        check(isClosedDrum == (shareOfTurn == 1.f));
+        check(shareOfTurn == 1.f || foot.front().x < foot.back().x);
+    }
+};
 
 auto tMetal = test("SolidShapes/onlySolidsMarkedAsMetalAreShiny") = []
 {
@@ -1425,10 +1529,11 @@ auto tJoined = test("SolidShapes/everyPartOfTheEmpireStateCrownIsHeldUp") = []
     check(support.numHeld == parts.size());
 };
 
-auto tFortHeld = test("SolidShapes/everyPartOfTheStarFortIsHeldUp") = []
+auto tFortHeld = test("SolidShapes/everyPartOfTheStarFortAndTheStatueIsHeldUp") = []
 {
     constexpr auto fortRoof = 8.61f;
-    auto& parts = fortAndPedestal();
+    auto& parts = fortWithTheStatue();
+    check(parts.size() > fortAndPedestal().size() + 100);
     auto support = supportOf(parts, baseOf(Landmarks::fortWood()) + fortRoof);
     check(support.numHeld == parts.size());
 };

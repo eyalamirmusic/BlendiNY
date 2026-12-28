@@ -254,6 +254,36 @@ auto tEmpireTip = test("DrawnLandmarks/theEmpireStateBuildingEndsInItsAntenna") 
     check(std::abs(roofHeightAt(drawn, axis) - drawn.bounds.maximum.y) < 0.01f);
 };
 
+auto tSpireCores = test("DrawnLandmarks/thinBarsReachTheTipsOfTheSpires") = []
+{
+    struct Spire
+    {
+        int bin;
+        float foot;
+        float tip;
+    };
+
+    for (auto [bin, foot, tip]:
+         {Spire {empireState, 393.1f, 443.179f}, Spire {chrysler, 294.4f, 318.9f}})
+    {
+        auto reached = foot;
+
+        for (auto& bar: Landmarks::findLandmark(bin)->thinBars)
+        {
+            auto isOnTheAxis = bar.from.x == 0.f && bar.from.z == 0.f;
+
+            if (isOnTheAxis)
+            {
+                check(bar.from.y == reached);
+                check(bar.thickness > 0.f);
+                reached = bar.to.y;
+            }
+        }
+
+        check(reached == tip);
+    }
+};
+
 auto tColours = test("DrawnLandmarks/tiersKeepTheirColours") = []
 {
     auto scene = Scene {empireStateTile, empireState};

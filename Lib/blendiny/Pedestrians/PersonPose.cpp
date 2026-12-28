@@ -3,6 +3,8 @@
 
 #include "PersonPose.h"
 
+#include "RecordedStride.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -50,6 +52,11 @@ float smoothstep(float from, float to, float value)
     return part * part * (3.f - 2.f * part);
 }
 
+float mix(float from, float to, float share)
+{
+    return from + share * (to - from);
+}
+
 // Zero for negative values, with the corner rounded over this width. Never less
 // than the value itself.
 float softPositivePart(float value, float rounding)
@@ -63,6 +70,9 @@ struct FootRoll
 {
     static FootRoll at(float phase, float strideWeight);
 
+    // The recorded foot would slide on the ground, so it only leads the swing.
+    void followRecorded(const StrideMoment& recorded, float phase, float share);
+
     // How far the foot is through its swing: 0 while it is on the ground.
     float swing = 0.f;
 
@@ -74,10 +84,11 @@ struct FootRoll
     float pitch = 0.f;
 };
 
+constexpr auto restingAnkleHeight = 0.064f;
+
 FootRoll FootRoll::at(float phase, float strideWeight)
 {
     constexpr auto liftOff = 0.556f;
-    constexpr auto restingAnkleHeight = 0.064f;
     constexpr auto contactReach = 0.252f;
     constexpr auto ballOfFootBehindToe = 0.167f;
 
@@ -103,6 +114,25 @@ FootRoll FootRoll::at(float phase, float strideWeight)
     return roll;
 }
 
+void FootRoll::followRecorded(const StrideMoment& recorded, float phase, float share)
+{
+    constexpr auto recordedRestingHeight = 0.114f;
+
+    const auto inSwing = share * smoothstep(0.513f, 0.681f, phase)
+                         * (1.f - smoothstep(0.89f, 0.998f, phase));
+    const auto lift = ankleHeight - restingAnkleHeight;
+    const auto recordedLift =
+        recorded[StrideChannel::AnkleHeight] - recordedRestingHeight;
+    const auto recordedPitch =
+        std::clamp(recorded[StrideChannel::ShoePitch], -0.35f, 0.92f);
+
+    reach = mix(reach, recorded[StrideChannel::FootReach], 0.737f * inSwing);
+    pitch = mix(pitch, recordedPitch, 0.493f * inSwing);
+    ankleHeight =
+        restingAnkleHeight
+        + mix(lift, std::max(0.834f * lift, recordedLift), 0.515f * inSwing);
+}
+
 class Poser
 {
 public:
@@ -113,7 +143,14 @@ public:
         , cycle(twoPi * walk.gait)
         , energy(std::clamp((walk.pace - 1.24f) * 0.83f, -0.16f, 0.41f))
         , swing(walk.strideWeight * std::cos(cycle - 0.193f))
-        , hipsYaw((0.073f + 0.043f * shape.looseness) * swing)
+        , hurry(hurryOf(shapeToUse, walk))
+        , recordedShare(walk.strideWeight * (0.649f + 0.136f * shape.carriage))
+        , recordedRight(RecordedStride::embedded().inAHurry(hurry, gait))
+        , recordedLeft(RecordedStride::embedded().inAHurry(hurry, gait + 0.5f))
+        , hipsYaw(mix((0.073f + 0.043f * shape.looseness) * swing,
+                      recordedRight[StrideChannel::HipsYaw]
+                          * (0.948f + 0.208f * shape.looseness),
+                      0.727f * recordedShare))
     {
     }
 
@@ -139,6 +176,20 @@ private:
         Vec3 position;
         float shoePitch = 0.f;
     };
+
+    // From 0, the recorded neutral walk, to 1, the rushed one.
+    static float hurryOf(const PersonShape& shape, const WalkState& walk)
+    {
+        return std::clamp(0.102f + 0.299f * (walk.pace - 1.08f)
+                              + 0.107f * (shape.carriage - 0.5f),
+                          0.032f,
+                          0.409f);
+    }
+
+    const StrideMoment& recordedOn(Side side) const
+    {
+        return side == Side::Left ? recordedLeft : recordedRight;
+    }
 
     Mat4& matrixOf(Bone bone) { return result.bones[(int) bone]; }
 
@@ -183,8 +234,10 @@ private:
         constexpr auto standingStagger = 0.04f;
 
         const auto sign = signOf(side);
-        const auto phase = side == Side::Left ? gait + 0.5f : gait;
-        const auto foot = FootRoll::at(phase - std::floor(phase), weight);
+        const auto cycles = side == Side::Left ? gait + 0.5f : gait;
+        const auto phase = cycles - std::floor(cycles);
+        auto foot = FootRoll::at(phase, weight);
+        foot.followRecorded(recordedOn(side), phase, recordedShare);
 
         const auto inwards = weight * (0.0205f + 0.009f * shape.carriage)
                              * (1.f - 1.18f * foot.swing * (1.f - foot.swing));
@@ -204,14 +257,24 @@ private:
 
     void placeHips()
     {
-        const auto sway = -(0.024f + 0.014f * shape.looseness - 0.009f * weight)
-                          * weight * std::sin(cycle - 0.092f);
+        const auto recordedSway = recordedRight[StrideChannel::HipsSideways]
+                                  * (0.768f + 0.233f * shape.looseness);
+        const auto sway =
+            weight
+            * mix(-(0.024f + 0.014f * shape.looseness - 0.009f * weight)
+                      * std::sin(cycle - 0.092f),
+                  recordedSway,
+                  recordedShare);
+        const auto bob = mix(-0.024f * std::cos(2.f * cycle + 0.018f * twoPi),
+                             1.397f * recordedRight[StrideChannel::HipsUp] - 0.002f,
+                             0.429f * recordedShare);
         const auto level =
-            0.897f - 0.012f * (1.f - weight)
-            - weight * (0.004f + 0.024f * std::cos(2.f * cycle + 0.018f * twoPi));
-        const auto roll = supportRoll()
-                          - weight * (0.048f + 0.018f * shape.carriage)
-                                * std::sin(cycle - 0.0715f);
+            0.897f - 0.012f * (1.f - weight) - weight * (0.004f - bob);
+        const auto roll = mix(supportRoll()
+                                  - weight * (0.048f + 0.018f * shape.carriage)
+                                        * std::sin(cycle - 0.0715f),
+                              recordedRight[StrideChannel::HipsRoll],
+                              0.548f * recordedShare);
 
         place(Bone::Hips,
               {sway, level * shape.scale + 0.009f, 0.f},
@@ -279,16 +342,29 @@ private:
         const auto counterTurn =
             0.824f + 0.255f * shape.looseness + 0.236f * shape.carriage;
 
+        const auto carriesNothing = shape.bagHand == BagHand::None;
+        const auto freeArmsTurn = carriesNothing
+                                      ? weight * (0.023f + 0.021f * shape.carriage)
+                                            * std::cos(cycle - 0.321f)
+                                      : 0.f;
+
         const auto chest = BoneAngles {
             0.028f + 0.042f * shape.looseness + runnersLean
-                + weight * 0.012f * std::sin(nodding - 0.65f),
-            -hipsYaw * counterTurn - weight * 0.038f * std::sin(cycle + 0.16f),
-            0.52f * supportRoll() + weight * 0.017f * std::sin(cycle - 0.435f)};
-        const auto head =
-            BoneAngles {0.024f + 0.062f * shape.looseness
-                            + weight * 0.006f * std::sin(nodding - 0.2f),
-                        weight * 0.023f * std::sin(cycle - 0.6f),
-                        -0.48f * supportRoll()};
+                + weight * 0.012f * std::sin(nodding - 0.65f)
+                + 0.54f * recordedShare * recordedRight[StrideChannel::BackPitch],
+            mix(-hipsYaw * counterTurn - weight * 0.038f * std::sin(cycle + 0.16f),
+                1.23f * recordedRight[StrideChannel::ChestYaw],
+                0.614f * recordedShare)
+                - freeArmsTurn,
+            mix(0.52f * supportRoll() + weight * 0.017f * std::sin(cycle - 0.435f),
+                recordedRight[StrideChannel::ChestRoll],
+                0.577f * recordedShare)};
+        const auto head = BoneAngles {
+            0.024f + 0.062f * shape.looseness
+                + weight * 0.006f * std::sin(nodding - 0.2f)
+                + 0.58f * recordedShare * recordedRight[StrideChannel::HeadPitch],
+            weight * 0.023f * std::sin(cycle - 0.6f),
+            -0.48f * supportRoll()};
 
         place(Bone::Chest, pivotOn(Bone::Hips, Bone::Chest), chest);
 
@@ -330,8 +406,7 @@ private:
         if (shape.outfit == Outfit::Backpack)
             return 0.062f;
 
-        const auto clearsHips = shape.outfit == Outfit::GymClothes ? 0.108f : 0.f;
-        return 0.022f + 0.041f * shape.looseness + clearsHips;
+        return 0.022f + 0.041f * shape.looseness;
     }
 
     float forearmOutwards(bool carriesBag, float backwards, float trailing) const
@@ -342,8 +417,67 @@ private:
         if (shape.outfit == Outfit::LongCoat)
             return 0.044f;
 
-        const auto clearsHips = shape.outfit == Outfit::GymClothes ? 0.081f : 0.f;
-        return 0.006f + 0.022f * backwards - 0.016f * trailing + clearsHips;
+        return 0.006f + 0.022f * backwards - 0.016f * trailing;
+    }
+
+    struct ArmAngles
+    {
+        float upperPitch = 0.f;
+        float lowerPitch = 0.f;
+        float handPitch = 0.f;
+        float upperOutwards = 0.f;
+        float lowerOutwards = 0.f;
+    };
+
+    // The recorded arms swing less than most people's, so the shoulder adds to them.
+    ArmAngles
+        followRecordedArm(const ArmAngles& arm, Side side, float backwards) const
+    {
+        constexpr auto straightestElbow = 0.063f;
+        constexpr auto elbowRounding = 0.04f;
+
+        const auto& recorded = recordedOn(side);
+        const auto follow = weight * recordedShare;
+        const auto following = signOf(side) * weight * std::sin(cycle - 0.503f);
+        const auto swingsAhead = weight * smoothstep(-0.03f, 0.88f, -backwards);
+        const auto shoulderSwing =
+            0.079f + 0.042f * shape.looseness + 0.071f * hurry;
+
+        const auto upperPitch =
+            mix(arm.upperPitch,
+                recorded[StrideChannel::UpperArmPitch] + 0.052f * shape.carriage,
+                0.794f * follow)
+            + weight * (shoulderSwing * backwards + 0.037f * following - 0.036f);
+
+        const auto recovery =
+            weight * (0.079f + 0.088f * backwards + 0.021f * following);
+        const auto recordedLower = std::min(upperPitch - 0.052f,
+                                            recorded[StrideChannel::ForearmPitch]
+                                                - 0.117f * shape.carriage);
+        const auto freeLower =
+            mix(arm.lowerPitch, recordedLower, 0.79f * follow) + recovery;
+        const auto overextension = freeLower - (upperPitch - straightestElbow);
+
+        const auto recordedLowerOutwards = std::clamp(
+            recorded[StrideChannel::ForearmOutwards] + 0.132f * swingsAhead,
+            -0.087f,
+            0.174f);
+        const auto recordedUpperOutwards = std::clamp(
+            recorded[StrideChannel::UpperArmOutwards] - 0.095f, 0.016f, 0.158f);
+
+        return {.upperPitch = upperPitch,
+                .lowerPitch =
+                    freeLower
+                    - weight * softPositivePart(overextension, elbowRounding),
+                .handPitch =
+                    mix(arm.handPitch,
+                        recorded[StrideChannel::PalmPitch] - 0.092f * shape.carriage,
+                        0.846f * follow)
+                    + recovery + 0.093f * weight * following,
+                .upperOutwards =
+                    mix(arm.upperOutwards, recordedUpperOutwards, 0.445f * follow),
+                .lowerOutwards =
+                    mix(arm.lowerOutwards, recordedLowerOutwards, 0.479f * follow)};
     }
 
     void placeArm(Side side)
@@ -380,19 +514,29 @@ private:
                                  ? -0.062f + 0.049f * backwards + 0.046f * trailing
                                  : -0.193f + 0.112f * backwards + 0.085f * trailing;
 
-        const auto upperRoll = upperArmOutwards(carriesBag)
-                               + 0.023f * backwards * backwards + 0.013f * trailing;
-        const auto lowerRoll = forearmOutwards(carriesBag, backwards, trailing);
+        auto arm = ArmAngles {upperPitch,
+                              lowerPitch,
+                              handPitch,
+                              upperArmOutwards(carriesBag),
+                              forearmOutwards(carriesBag, backwards, trailing)};
+
+        if (!carriesBag)
+            arm = followRecordedArm(arm, side, backwards);
+
+        const auto clearsHips = shape.outfit == Outfit::GymClothes;
+        const auto upperRoll = arm.upperOutwards + 0.023f * backwards * backwards
+                               + 0.013f * trailing + (clearsHips ? 0.108f : 0.f);
+        const auto lowerRoll = arm.lowerOutwards + (clearsHips ? 0.081f : 0.f);
 
         place(upperArm,
               pivotOn(Bone::Chest, upperArm),
-              {upperPitch, 0.49f * hipsYaw + 0.032f * sign, sign * upperRoll});
+              {arm.upperPitch, 0.49f * hipsYaw + 0.032f * sign, sign * upperRoll});
         place(forearm,
               pivotOn(upperArm, forearm),
-              {lowerPitch, sign * lowerYaw, sign * lowerRoll});
+              {arm.lowerPitch, sign * lowerYaw, sign * lowerRoll});
         place(hand,
               pivotOn(forearm, hand),
-              {handPitch, sign * handYaw, sign * (0.044f + 0.047f * trailing)});
+              {arm.handPitch, sign * handYaw, sign * (0.044f + 0.047f * trailing)});
 
         if (carriesBag)
             place(bag, pivotOn(hand, bag), bagAngles(sign, trailing));
@@ -414,6 +558,10 @@ private:
     float cycle;
     float energy;
     float swing;
+    float hurry;
+    float recordedShare;
+    StrideMoment recordedRight;
+    StrideMoment recordedLeft;
     float hipsYaw;
     PersonPose result;
 };

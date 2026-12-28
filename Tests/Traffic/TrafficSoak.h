@@ -29,8 +29,10 @@ struct SoakCity
                     broadway.add(segment.start);
 
         std::ranges::sort(broadway, std::less {}, &PointXZ::z);
-        auto lanes = hasTurns ? blendiny::World::embeddedAvenueLanes(tiles)
-                              : blendiny::World::AvenueLanes {};
+        auto lanes = hasTurns
+                         ? blendiny::World::avenueLanesWithSoho(
+                               blendiny::World::embeddedAvenueLanes(tiles), tiles)
+                         : blendiny::World::AvenueLanes {};
         graph = std::make_unique<blendiny::Traffic::RoadGraph>(
             blendiny::World::laneTilesWithSoho(tiles), lanes);
     }

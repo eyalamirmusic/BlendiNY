@@ -4,6 +4,7 @@
 #include "CityPeople.h"
 #include "CitySound.h"
 #include "CityTraffic.h"
+#include "CreditsRenderer.h"
 
 #include <blendiny/Render/CarRenderer.h>
 #include <blendiny/Render/FadingBakedLight.h>
@@ -13,6 +14,7 @@
 #include <blendiny/Render/RodRenderer.h>
 #include <blendiny/Render/RoofDetailRenderer.h>
 #include <blendiny/Render/SceneTarget.h>
+#include <blendiny/Render/ScreenRenderer.h>
 #include <blendiny/Render/ShadowCaster.h>
 #include <blendiny/Render/SignalRenderer.h>
 #include <blendiny/Render/SkyDome.h>
@@ -53,6 +55,9 @@ public:
 
     // Flies on from there.
     void setCamera(const blendiny::View::FlyingCamera& newCamera);
+
+    // Opens them that many points from their top.
+    void showCredits(float scroll);
 
     void turnShadowsOff();
 
@@ -99,6 +104,7 @@ private:
                      float aspectRatio,
                      const blendiny::Render::Light& light);
     void updatePeople();
+    void drawCredits(eacp::GPU::Frame& frame);
     void placeCar();
     void moveCamera(float seconds);
     void updateDriver(const eacp::Graphics::GameInputFrame& keys, float seconds);
@@ -114,6 +120,7 @@ private:
     blendiny::Render::WaterRenderer waterRenderer {samplesPerPixel};
     double waterSeconds = 0.0;
     blendiny::Render::RoofDetailRenderer roofDetailRenderer {samplesPerPixel};
+    blendiny::Render::ScreenRenderer screenRenderer {samplesPerPixel};
     blendiny::Render::RodRenderer rodRenderer {samplesPerPixel};
     blendiny::Render::CarRenderer carRenderer {samplesPerPixel};
     blendiny::Render::SignalRenderer signalRenderer {samplesPerPixel};
@@ -141,6 +148,11 @@ private:
     eacp::Graphics::Window* window = nullptr;
     eacp::Graphics::GameInput* input = nullptr;
     std::optional<CitySound> sound;
+
+    CreditsScreen credits;
+
+    // Made when they are first shown.
+    std::optional<CreditsRenderer> creditsRenderer;
 
     float pendingSpeedSteps = 0.f;
     double recordingMilliseconds = 0.0;

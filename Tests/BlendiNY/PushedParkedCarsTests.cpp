@@ -72,7 +72,7 @@ std::shared_ptr<const LoadedCity> cityWithParkedCars(int numCars)
     tiles[2].trafficLanes = {rest};
 
     return std::make_shared<const LoadedCity>(tiles,
-                                              World::Soho::embedded(),
+                                              World::Soho {},
                                               eacp::Vector<World::Building> {},
                                               World::CurbFleet {});
 }

@@ -1,10 +1,10 @@
 #include "StreetFurniture.h"
 
+#include "SlopeProbe.h"
 #include "SportsGrounds.h"
 
 #include <blendiny/World/Angles.h>
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <map>
@@ -140,28 +140,6 @@ std::uint32_t tintOf(const Furniture& furniture)
             return seed % 7 == 1 ? darkLampSteel : lampSteel;
     }
 }
-
-// Over the object's width, and no steeper than it can stand on.
-struct SlopeProbe
-{
-    float along(PointXZ axis) const
-    {
-        const auto heightAt = [&](float distance)
-        {
-            return terrain.heightAt(
-                {position.x + axis.x * distance, position.z + axis.z * distance});
-        };
-
-        return std::clamp((heightAt(reach) - heightAt(-reach)) / (2.f * reach),
-                          -steepest,
-                          steepest);
-    }
-
-    const World::Terrain& terrain;
-    PointXZ position;
-    float reach = 1.f;
-    float steepest = 0.f;
-};
 
 void leanWithTheGround(StreetObject& object,
                        const Furniture& furniture,

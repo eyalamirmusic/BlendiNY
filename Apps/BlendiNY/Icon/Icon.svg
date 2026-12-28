@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+    <!-- After a change, run build-icons.sh -->
+    <defs>
+        <linearGradient id="sky" x1="0" y1="100" x2="0" y2="800" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#5b3a8c"/>
+            <stop offset="0.45" stop-color="#ee6c5c"/>
+            <stop offset="1" stop-color="#ffc766"/>
+        </linearGradient>
+        <clipPath id="plate">
+            <rect x="100" y="100" width="824" height="824" rx="185" ry="185"/>
+        </clipPath>
+    </defs>
+
+    <g clip-path="url(#plate)">
+        <rect id="evening" x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+        <circle id="sun" cx="512" cy="520" r="250" fill="#ffe3a0"/>
+
+        <g id="far-blocks" fill="#a3476a">
+            <rect x="100" y="600" width="100" height="324"/>
+            <rect x="200" y="520" width="104" height="404"/>
+            <rect x="304" y="620" width="120" height="304"/>
+            <rect x="600" y="620" width="96" height="304"/>
+            <path d="M696 924 V520 L742 420 L788 520 V924 Z"/>
+            <rect x="788" y="590" width="136" height="334"/>
+        </g>
+
+        <g id="near-blocks" fill="#4a2a5e">
+            <rect x="100" y="740" width="150" height="184"/>
+            <rect x="250" y="690" width="150" height="234"/>
+            <rect x="630" y="750" width="140" height="174"/>
+            <rect x="770" y="680" width="154" height="244"/>
+        </g>
+
+        <g id="empire-state">
+            <path fill="#2b1d4a" d="M512 150 L496 176 V270 H472 V325 H444 V370 H416
+                     V650 H384 V730 H352 V810 H312 V924 H712 V810 H672 V730 H640
+                     V650 H608 V370 H580 V325 H552 V270 H528 V176 Z"/>
+            <path fill="#402b66" d="M512 150 L528 176 V270 H552 V325 H580 V370 H608
+                     V650 H640 V730 H672 V810 H712 V924 H512 Z"/>
+        </g>
+
+        <g id="tower-windows" fill="#e88a64">
+            <rect x="452" y="420" width="16" height="190"/>
+            <rect x="504" y="380" width="16" height="230"/>
+            <rect x="556" y="420" width="16" height="190"/>
+            <rect x="428" y="690" width="16" height="90"/>
+            <rect x="504" y="660" width="16" height="120"/>
+            <rect x="580" y="690" width="16" height="90"/>
+        </g>
+
+        <g id="block-windows" fill="#ffd27a">
+            <rect x="286" y="736" width="26" height="40"/>
+            <rect x="160" y="790" width="26" height="40"/>
+            <rect x="800" y="730" width="26" height="40"/>
+            <rect x="856" y="800" width="26" height="40"/>
+        </g>
+    </g>
+</svg>

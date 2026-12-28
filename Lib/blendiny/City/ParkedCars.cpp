@@ -3,6 +3,7 @@
 #include <blendiny/Movement/Body.h>
 #include <blendiny/Traffic/VehicleKinds.h>
 #include <blendiny/World/Angles.h>
+#include <blendiny/World/SohoLanes.h>
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,53 @@ VehicleKind kindOf(const World::ParkedCar& car)
     return {.model = isTruck ? VehicleModel::Truck : (VehicleModel) car.shell,
             .shell = shell,
             .paint = Traffic::paintFromHex(car.colour)};
+}
+
+// The coordinate as the lane's data has it, without the error of a float.
+double asWritten(float coordinate)
+{
+    constexpr auto farthestWithMillimetres = 2048.f;
+    auto stepsPerMetre =
+        std::abs(coordinate) < farthestWithMillimetres ? 1000.0 : 100.0;
+
+    return std::round(coordinate * stepsPerMetre) / stepsPerMetre;
+}
+
+// `index` is the car's in the survey of its lane.
+std::uint32_t seedOf(const World::TrafficLane& lane, PointXZ position, int index)
+{
+    auto start = lane.path[0];
+
+    auto surveyed = [](float coordinate, float laneCoordinate)
+    {
+        auto centimetres = std::round((coordinate - laneCoordinate) * 100.f);
+        return asWritten(laneCoordinate) + centimetres * 0.01;
+    };
+
+    auto rounded = [](double value)
+    { return (std::uint32_t) (std::int64_t) std::floor(value + 0.5); };
+
+    return ((std::uint32_t) lane.id * 7399031u)
+           ^ ((std::uint32_t) (index + 9) * 19349663u)
+           ^ rounded(surveyed(position.x, start.x) * 89.0)
+           ^ rounded(surveyed(position.z, start.z) * 971.0);
+}
+
+// The survey tells the model and the paint, and the seed the rest.
+Traffic::VehicleDraw surveyedDraw(const World::TrafficLane& lane,
+                                  const World::ParkedCar& car,
+                                  int index)
+{
+    auto random = Traffic::LaneRandom::withSeed(seedOf(lane, car.position, index));
+    auto draw =
+        Traffic::drawVehicle(random, Traffic::VehicleMix::Parked, car.position);
+
+    draw.kind = kindOf(car);
+
+    if (draw.kind.model != VehicleModel::Truck)
+        draw.kind.shell = Traffic::privateShell(draw.kind.model, draw.spin);
+
+    return draw;
 }
 
 // The south kerb of Exchange Place, which posts keep clear of cars.
@@ -82,9 +130,18 @@ public:
 
     void addSurveyed(const World::TrafficLane& lane, const World::CurbFleet& survey)
     {
-        for (auto& car: survey.carsBeside(lane))
-            if (!isBehindPosts(lane.id, car.position) && canPark(car.position))
-                add(standing(kindOf(car), car.position, car.yaw));
+        auto surveyed = survey.carsBeside(lane);
+
+        for (auto index = 0; index < surveyed.size(); ++index)
+        {
+            auto& car = surveyed[index];
+
+            if (isBehindPosts(lane.id, car.position) || !canPark(car.position))
+                continue;
+
+            auto place = add(standing(kindOf(car), car.position, car.yaw));
+            rows[lane.id].surveyed.add({place, surveyedDraw(lane, car, index)});
+        }
     }
 
     void fillStalls(const World::TrafficLane& lane)
@@ -93,18 +150,68 @@ public:
 
         for (auto& stall: lane.stalls)
         {
-            auto kind = Traffic::drawVehicleKind(
+            auto randomForDelivery = random;
+            auto drawn = Traffic::drawVehicle(
                 random, Traffic::VehicleMix::Parked, stall.position);
+            auto kind = stall.shell
+                            ? Traffic::drawDeliveryKind(randomForDelivery,
+                                                        (VehicleShell) *stall.shell)
+                            : drawn.kind;
             auto car = standing(kind, stall.position, stall.yaw);
 
-            if (canPark(stall.position) && !overlapsAnother(car))
-                add(car);
+            if (!World::isOnBroadwaysAddedLane(lane.id, stall.position)
+                && canPark(stall.position) && !overlapsAnother(car))
+                rows[lane.id].inStalls.add(
+                    {add(car), drawn, stall.shell.has_value()});
+        }
+    }
+
+    void restyleLookalikes()
+    {
+        for (auto& [lane, row]: rows)
+        {
+            auto looks = ParkedLooks {};
+            restyle(row.inStalls, looks);
+            looks.completeDeliveries();
+            restyle(row.surveyed, looks);
         }
     }
 
     ParkedCars cars;
 
 private:
+    struct Place
+    {
+        TileKey tile;
+        int index = 0;
+    };
+
+    struct ParkedDraw
+    {
+        Place place;
+        Traffic::VehicleDraw drawn;
+        bool makesWayForDelivery = false;
+    };
+
+    // Beside one lane.
+    struct Row
+    {
+        eacp::Vector<ParkedDraw> inStalls;
+        eacp::Vector<ParkedDraw> surveyed;
+    };
+
+    void restyle(const eacp::Vector<ParkedDraw>& parked, ParkedLooks& looks)
+    {
+        for (auto& [place, drawn, makesWay]: parked)
+        {
+            auto& car = cars[place.tile][place.index];
+            auto look = looks.add({drawn, car.position, car.forward, makesWay});
+
+            if (!makesWay)
+                car.look = look;
+        }
+    }
+
     bool canPark(PointXZ position) const
     {
         return world.isRoad(position) && !world.getFootprints().contains(position);
@@ -123,7 +230,14 @@ private:
                 .pitch = slope.pitch};
     }
 
-    void add(const VehicleAppearance& car) { cars[tileAt(car.position)].add(car); }
+    Place add(const VehicleAppearance& car)
+    {
+        auto tile = tileAt(car.position);
+        auto& tileCars = cars[tile];
+        tileCars.add({car, {car.kind.shell, car.kind.paint}});
+
+        return {tile, tileCars.size() - 1};
+    }
 
     bool overlapsAnother(const VehicleAppearance& car) const
     {
@@ -148,7 +262,18 @@ private:
     }
 
     const Movement::CollisionWorld& world;
+
+    // By the lane's id.
+    std::map<int, Row> rows;
 };
+
+VehicleAppearance drawnAppearanceOf(const StandingCar& car)
+{
+    auto drawn = VehicleAppearance {car};
+    drawn.kind.shell = car.look.shell;
+    drawn.kind.paint = car.look.paint;
+    return drawn;
+}
 } // namespace
 
 ParkedCars parkedCarsOf(const eacp::Vector<World::Tile>& tiles,
@@ -156,15 +281,23 @@ ParkedCars parkedCarsOf(const eacp::Vector<World::Tile>& tiles,
                         const Movement::CollisionWorld& world)
 {
     auto park = CarPark {world};
+    auto soho = World::SohoLanes::create();
 
     for (auto& tile: tiles)
         for (auto& lane: tile.trafficLanes)
             park.addSurveyed(lane, survey);
 
+    for (auto& lane: soho.lanes)
+        park.addSurveyed(lane, survey);
+
     for (auto& tile: tiles)
         for (auto& lane: tile.trafficLanes)
             park.fillStalls(lane);
 
+    for (auto& lane: soho.lanes)
+        park.fillStalls(lane);
+
+    park.restyleLookalikes();
     return std::move(park.cars);
 }
 
@@ -196,7 +329,8 @@ eacp::Vector<eacp::Vector<Render::CarInstance>>
         instances.reserve(tileCars.size());
 
         for (auto& car: tileCars)
-            instances.add(Render::CarInstance::from(car, Render::CarLamps::Off));
+            instances.add(Render::CarInstance::from(drawnAppearanceOf(car),
+                                                    Render::CarLamps::Off));
     }
 
     return tiles;

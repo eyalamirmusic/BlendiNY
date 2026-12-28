@@ -42,6 +42,8 @@ CityView::CityView(const blendiny::View::FlyingCamera& start,
     shadowCaster.addSource(peopleRenderer);
     shadowCaster.addSource(signalRenderer);
     shadowCaster.addSource(furnitureRenderer);
+    // First, so that the city reuses the memory it needs only while loading.
+    loadBakedLight();
     loadCity();
     setContinuous(true);
 }
@@ -49,26 +51,35 @@ CityView::CityView(const blendiny::View::FlyingCamera& start,
 void CityView::loadCity()
 {
     LOG("Building the city...");
-    auto stopwatch = Time::Stopwatch {};
-    auto city = blendiny::City::CityMeshes::embedded();
-    auto buildMilliseconds = stopwatch.elapsedMilliseconds();
+    auto uploadMilliseconds = 0.0;
+    auto trees = Vector<Vector<blendiny::Shapes::TreeInstance>> {};
 
-    stopwatch.restart();
-    auto treeTiles = Vector<std::span<const std::byte>> {};
-
-    for (auto& tile: city.tiles)
+    auto upload = [&](blendiny::City::BuiltTile tile)
     {
+        auto stopwatch = Time::Stopwatch {};
         renderer.add(tile.meshes.groundAndRoofs);
         wallRenderer.add(tile.meshes.walls);
         paintRenderer.add(tile.roadPaint);
         roofDetailRenderer.add(tile.meshes.roofDetails);
         waterRenderer.addPond(tile.meshes.ponds);
-        treeTiles.add(blendiny::City::treeTileOf(tile.meshes.trees));
+        screenRenderer.add(tile.meshes.screens);
+        trees.add(std::move(tile.meshes.trees));
 
         renderer.add(tile.sportsGrounds.surfaces);
         paintRenderer.add(tile.sportsGrounds.lines);
         rodRenderer.add(tile.sportsGrounds.rods);
-    }
+        uploadMilliseconds += stopwatch.elapsedMilliseconds();
+    };
+
+    auto stopwatch = Time::Stopwatch {};
+    auto city = blendiny::City::CityMeshes::embedded(upload);
+    auto buildMilliseconds = stopwatch.elapsedMilliseconds() - uploadMilliseconds;
+
+    stopwatch.restart();
+    auto treeTiles = Vector<std::span<const std::byte>> {};
+
+    for (auto& ofTile: trees)
+        treeTiles.add(blendiny::City::treeTileOf(ofTile));
 
     shadowCaster.addSource(roofDetailRenderer);
     shadowCaster.addSource(treeRenderer);
@@ -100,7 +111,7 @@ void CityView::loadCity()
         " trees in ",
         buildMilliseconds,
         " ms and uploaded them in ",
-        stopwatch.elapsedMilliseconds(),
+        uploadMilliseconds + stopwatch.elapsedMilliseconds(),
         " ms");
 }
 
@@ -113,7 +124,6 @@ void CityView::setControls(Graphics::Window& newWindow,
     window->events.onActivationChanged = [this](bool isKey)
     { sound->setFocused(isKey); };
     loadCollisionWorld();
-    loadBakedLight();
 }
 
 void CityView::loadCollisionWorld()
@@ -278,7 +288,6 @@ void CityView::walk()
 void CityView::finishLoading()
 {
     loadCollisionWorld();
-    loadBakedLight();
     backgroundLoading.wait();
     bakedLight.finish();
 }
@@ -382,6 +391,7 @@ std::string CityView::describeLastFrame() const
     auto& drawnTrees = treeRenderer.lastDrawn();
     auto& drawnWater = waterRenderer.lastDrawn();
     auto& drawnRoofDetails = roofDetailRenderer.lastDrawn();
+    auto& drawnScreens = screenRenderer.lastDrawn();
     auto& drawnCars = carRenderer.lastDrawn();
     auto& drawnPeople = peopleRenderer.lastDrawn();
     auto& drawnSignals = signalRenderer.lastDrawn();
@@ -393,34 +403,35 @@ std::string CityView::describeLastFrame() const
                     + waterRenderer.gpuBytes() + roofDetailRenderer.gpuBytes()
                     + carRenderer.gpuBytes() + signalRenderer.gpuBytes()
                     + furnitureRenderer.gpuBytes() + peopleRenderer.gpuBytes()
-                    + rodRenderer.gpuBytes();
+                    + rodRenderer.gpuBytes() + screenRenderer.gpuBytes();
     auto shadowTriangles = std::int64_t {};
 
     for (auto cascade = 0; cascade < shadowCaster.cascadeCount(); ++cascade)
         shadowTriangles += shadowCaster.lastDrawn(cascade).triangles;
 
-    return Strings::format("{} meshes, {} trees, {} parked cars, {} moving cars, "
-                           "{} people, {} signals, {} street objects, {} rods, "
-                           "{} triangles, {} triangles in shadow maps, "
-                           "{:.1f} MB of buffers, {:.1f} MB of shadow maps",
-                           drawn.meshes + drawnWalls.meshes + drawnPaint.meshes
-                               + drawnWater.meshes + drawnRoofDetails.meshes,
-                           drawnTrees.nearTrees + drawnTrees.farTrees,
-                           drawnCars.parkedCars,
-                           drawnCars.movingCars,
-                           drawnPeople.people,
-                           drawnSignals.posts,
-                           drawnFurniture.objects,
-                           solidRods.rods + thinRods.rods,
-                           drawn.triangles + drawnWalls.triangles
-                               + drawnPaint.triangles + drawnTrees.triangles
-                               + drawnWater.triangles + drawnRoofDetails.triangles
-                               + drawnCars.triangles + drawnSignals.triangles
-                               + drawnFurniture.triangles + drawnPeople.triangles
-                               + solidRods.triangles + thinRods.triangles,
-                           shadowTriangles,
-                           (double) gpuBytes / bytesPerMegabyte,
-                           (double) shadowCaster.gpuBytes() / bytesPerMegabyte);
+    return Strings::format(
+        "{} meshes, {} trees, {} parked cars, {} moving cars, "
+        "{} people, {} signals, {} street objects, {} rods, "
+        "{} triangles, {} triangles in shadow maps, "
+        "{:.1f} MB of buffers, {:.1f} MB of shadow maps",
+        drawn.meshes + drawnWalls.meshes + drawnPaint.meshes + drawnWater.meshes
+            + drawnRoofDetails.meshes + drawnScreens.meshes,
+        drawnTrees.nearTrees + drawnTrees.farTrees,
+        drawnCars.parkedCars,
+        drawnCars.movingCars,
+        drawnPeople.people,
+        drawnSignals.posts,
+        drawnFurniture.objects,
+        solidRods.rods + thinRods.rods,
+        drawn.triangles + drawnWalls.triangles + drawnPaint.triangles
+            + drawnTrees.triangles + drawnWater.triangles
+            + drawnRoofDetails.triangles + drawnCars.triangles
+            + drawnSignals.triangles + drawnFurniture.triangles
+            + drawnPeople.triangles + solidRods.triangles + thinRods.triangles
+            + drawnScreens.triangles,
+        shadowTriangles,
+        (double) gpuBytes / bytesPerMegabyte,
+        (double) shadowCaster.gpuBytes() / bytesPerMegabyte);
 }
 
 float CityView::cameraHeightAboveGround() const
@@ -449,6 +460,8 @@ void CityView::render(GPU::Frame& frame)
     treeRenderer.setLight(light);
     waterRenderer.setLight(light);
     waterRenderer.setTime((float) waterSeconds);
+    screenRenderer.setLight(light);
+    screenRenderer.setTime((float) waterSeconds);
     roofDetailRenderer.setLight(light);
     sky.setLight(light);
 
@@ -468,6 +481,7 @@ void CityView::render(GPU::Frame& frame)
         renderer.draw(pass, viewProjection);
         paintRenderer.draw(pass, viewProjection, camera.position, {size.x, size.y});
         roofDetailRenderer.draw(pass, viewProjection);
+        screenRenderer.draw(pass, viewProjection);
         carRenderer.draw(pass, viewProjection);
         peopleRenderer.draw(pass, viewProjection);
         signalRenderer.draw(pass, viewProjection);
@@ -483,7 +497,24 @@ void CityView::render(GPU::Frame& frame)
 
     scene.present(frame, sceneCameraOf(camera), light, bakedLight.shown());
 
+    if (credits.isOpen())
+        drawCredits(frame);
+
     recordingMilliseconds = stopwatch.elapsedMilliseconds();
+}
+
+void CityView::showCredits(float scroll)
+{
+    credits.open();
+    credits.scrollBy(scroll);
+}
+
+void CityView::drawCredits(GPU::Frame& frame)
+{
+    if (!creditsRenderer)
+        creditsRenderer.emplace();
+
+    creditsRenderer->draw(frame, credits);
 }
 
 void CityView::placeCar()
@@ -521,7 +552,11 @@ void CityView::moveCamera(float seconds)
 {
     using namespace Graphics;
 
-    const auto& keys = input->snapshot();
+    auto step = credits.update(input->snapshot(), window->isMouseLocked(), seconds);
+    const auto& keys = step.cityKeys;
+
+    if (step.mouseLock)
+        window->setMouseLocked(*step.mouseLock);
 
     if (keys.wasPressed(KeyCode::Escape))
         window->setMouseLocked(false);
@@ -614,12 +649,18 @@ void CityView::logFrames(Threads::FrameTime time)
 
 void CityView::mouseDown(const Graphics::MouseEvent&)
 {
-    if (window != nullptr)
+    if (window != nullptr && !credits.isOpen())
         window->setMouseLocked(true);
 }
 
 void CityView::mouseWheel(const Graphics::MouseEvent& event)
 {
+    if (credits.isOpen())
+    {
+        credits.scrollWithWheel(event);
+        return;
+    }
+
     pendingSpeedSteps +=
         event.preciseScrolling ? event.delta.y / pointsPerSpeedStep : event.delta.y;
 }

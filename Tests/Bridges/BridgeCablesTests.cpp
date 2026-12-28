@@ -213,7 +213,8 @@ auto tRods = test("BridgeCables/rodsAreTheBarsInTheWorld") = []
         {
             auto reachesFarBeyondThePiece = [&](const Vec3& end)
             {
-                constexpr auto farthestReach = 35.f;
+                // The lawns before the Brooklyn Bridge have railings.
+                constexpr auto farthestReach = 50.f;
                 auto station = bridge.middle - end.z;
                 return station < piece.start - farthestReach
                        || station > piece.end + farthestReach;

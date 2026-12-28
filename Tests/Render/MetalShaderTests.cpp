@@ -193,6 +193,28 @@ auto tTinted = test("MetalShader/theVerticesColourTintsTheReflection") = withSam
         check(sky.r > sky.g && sky.g > sky.b);
     });
 
+auto tMetalEdgeOn =
+    test("MetalShader/steelSeenEdgeOnKeepsToTheColoursOfItsCorners") = withSamples(
+        [](int samples)
+        {
+            const auto pale = covered(Color::fromRGB(0xbcbcbc), GroundCover::Metal);
+            const auto dark = covered(Color::fromRGB(0x303030), GroundCover::Metal);
+
+            auto palest = OffscreenView {samples};
+            palest.renderer.add(flatLandToTheNorth(pale, pale));
+
+            auto darkNear = OffscreenView {samples};
+            darkNear.renderer.add(flatLandToTheNorth(dark, pale));
+
+            auto darkFar = OffscreenView {samples};
+            darkFar.renderer.add(flatLandToTheNorth(pale, dark));
+
+            for (auto* each: {&palest, &darkNear, &darkFar})
+                each->renderer.setLight(withoutAir(mattDaylight()));
+
+            checkNoneOutshines(palest, {&darkNear, &darkFar});
+        });
+
 auto tMixed = test("MetalShader/leavesTheRestOfItsMeshAlone") = withSamples(
     [](int samples)
     {

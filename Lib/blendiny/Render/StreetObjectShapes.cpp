@@ -40,6 +40,15 @@ struct BasketDesign
     bool hasHandle = false;
 };
 
+struct BenchDesign
+{
+    float seatLength = 2.286f;
+    bool hasBack = false;
+
+    // With tinted slats, and armrests at its ends only.
+    bool isWooden = false;
+};
+
 class StreetObjectBuilder final : ShapeSurfaces
 {
 public:
@@ -122,9 +131,12 @@ private:
                 return addBasket(
                     {.wall = 0x343a36, .rim = 0x345443, .band = 0x285742});
             case StreetObjectShape::BacklessBench:
-                return addBench(false);
+                return addBench({});
             case StreetObjectShape::BenchWithBack:
-                return addBench(true);
+                return addBench({.hasBack = true});
+            case StreetObjectShape::ParkBench:
+                return addBench(
+                    {.seatLength = 1.98f, .hasBack = true, .isWooden = true});
             case StreetObjectShape::PhoneKiosk:
                 return addPhoneKiosk();
             case StreetObjectShape::BusShelter:
@@ -137,8 +149,33 @@ private:
                 return addSubwayElevator();
             case StreetObjectShape::BasketballHoop:
                 return addBasketballHoop();
-            case StreetObjectShape::PlayTower:
-                return addPlayTower();
+            case StreetObjectShape::PlayFrame:
+                return addPlayFrame(playDeck);
+            case StreetObjectShape::RoofedPlayFrame:
+                addPlayFrame(playDeck);
+                return addPlayRoof();
+            case StreetObjectShape::LowPlayFrame:
+                addPlayFrame(lowPlayDeck);
+                return addPlayRoof();
+            case StreetObjectShape::PlayDeck:
+                addPlayDeck(playDeck, -1.f);
+                return addSlide(playDeck);
+            case StreetObjectShape::LowPlayDeck:
+                addPlayDeck(lowPlayDeck, -1.f);
+                return addSlide(lowPlayDeck);
+            case StreetObjectShape::SecondPlayDeck:
+                addPlayDeck(playDeck, 1.f);
+                return addPlayRoof();
+            case StreetObjectShape::PlayBridge:
+                return addPlayBridge();
+            case StreetObjectShape::Swings:
+                return addSwings();
+            case StreetObjectShape::ClimbingWall:
+                return addClimbingWall(1.f);
+            case StreetObjectShape::BackClimbingWall:
+                return addClimbingWall(-1.f);
+            case StreetObjectShape::MonkeyBars:
+                return addMonkeyBars();
         }
     }
 
@@ -476,31 +513,45 @@ private:
     }
 
     // Along x. The back is towards plus z.
-    void addBench(bool hasBack)
+    void addBench(const BenchDesign& design)
     {
         constexpr auto frame = 0x282e2fu;
         constexpr auto seat = 0x3a4140u;
-        constexpr auto seatLength = 2.286f;
+        const auto [seatLength, hasBack, isWooden] = design;
+        const auto leg = 0.37f * seatLength;
 
         paint(frame);
 
         for (auto side: facings)
         {
-            addBox({0.846f * side, 0.19f, 0.f}, {0.074f, 0.47f, 0.387f});
-            addBox({0.846f * side, 0.001f, 0.f}, {0.121f, 0.095f, 0.486f});
-            addBox({0.f, 0.383f, 0.197f * side}, {2.186f, 0.069f, 0.052f});
+            addBox({leg * side, 0.19f, 0.f}, {0.074f, 0.47f, 0.387f});
+            addBox({leg * side, 0.001f, 0.f}, {0.121f, 0.095f, 0.486f});
+            addBox({0.f, 0.383f, 0.197f * side},
+                   {seatLength - 0.1f, 0.069f, 0.052f});
         }
 
-        addArmrests(hasBack ? 0.67f : 0.575f);
+        const auto outerArmrest = 0.5f * seatLength - 0.045f;
+        const auto armrestHeight = hasBack ? 0.67f : 0.575f;
+
+        for (auto side: facings)
+        {
+            addArmrest(outerArmrest * side, armrestHeight);
+
+            if (!isWooden)
+                addArmrest(outerArmrest * side / 3.f, armrestHeight);
+        }
 
         if (hasBack)
             for (auto side: facings)
-                addRod({0.849f * side, 0.373f, 0.192f},
-                       {0.849f * side, 0.839f, 0.23f},
+                addRod({leg * side, 0.373f, 0.192f},
+                       {leg * side, 0.839f, 0.23f},
                        0.034f,
                        5);
 
         paint(seat);
+
+        if (isWooden)
+            useTint();
 
         for (auto slat = 0; slat < 6; ++slat)
             addBox({0.f, 0.434f, -0.219f + 0.0876f * (float) slat},
@@ -516,18 +567,15 @@ private:
                    {seatLength, 0.079f, 0.036f});
     }
 
-    void addArmrests(float height)
+    void addArmrest(float x, float height)
     {
         constexpr auto seatTop = 0.426f;
 
-        for (auto x: {-1.098f, -0.366f, 0.366f, 1.098f})
-        {
-            addBox({x, height, -0.028f}, {0.04f, 0.034f, 0.365f});
+        addBox({x, height, -0.028f}, {0.04f, 0.034f, 0.365f});
 
-            for (auto z: {-0.194f, 0.14f})
-                addBox({x, 0.5f * (seatTop + height), z},
-                       {0.041f, height - seatTop, 0.037f});
-        }
+        for (auto z: {-0.194f, 0.14f})
+            addBox({x, 0.5f * (seatTop + height), z},
+                   {0.041f, height - seatTop, 0.037f});
     }
 
     // `x` and `z` are its width and depth.
@@ -1041,52 +1089,83 @@ private:
     }
 
     static constexpr auto playDeck = 1.466f;
+    static constexpr auto lowPlayDeck = 1.176f;
+    static constexpr auto playRailingReach = 0.716f;
     static constexpr auto playPost = 0x405257u;
     static constexpr auto playYellow = 0xebb43au;
 
-    // Its ladder is at minus z.
-    void addPlayTower()
+    void addPlayFrame(float deck)
     {
         paint(playPost);
 
         for (auto side: facings)
             for (auto end: facings)
-                addRod({0.713f * side, belowGround, 0.713f * end},
-                       {0.713f * side, 2.764f, 0.713f * end},
+                addRod({playPostsReach * side, plinthBottom, playPostsReach * end},
+                       {playPostsReach * side, 2.764f, playPostsReach * end},
                        0.069f,
                        6);
 
         addBox({0.f, 2.697f, 0.f}, {2.024f, 0.103f, 2.024f});
 
         useTint();
-        addBox({0.f, playDeck, 0.f}, {1.508f, 0.163f, 1.508f});
+        addBox({-playRailingReach, deck + 0.966f, 0.f}, {0.078f, 0.078f, 1.464f});
+    }
+
+    void addPlayRoof()
+    {
+        useTint();
         addPyramid(2.68f, 3.48f, 1.012f);
+    }
+
+    void addPlayDeck(float deck, float railingSide)
+    {
+        useTint();
+        addBox({0.f, deck, 0.f}, {1.508f, 0.163f, 1.508f});
+
+        for (auto bar = -2; bar <= 2; ++bar)
+            addBox({playRailingReach * railingSide,
+                    deck + 0.509f,
+                    0.239f * (float) bar},
+                   {0.055f, 0.94f, 0.055f});
+
+        paint(playYellow);
 
         for (auto side: facings)
-        {
-            useTint();
-
-            for (auto bar = -2; bar <= 2; ++bar)
-                addBox({0.716f * side, playDeck + 0.509f, 0.239f * (float) bar},
-                       {0.055f, 0.94f, 0.055f});
-
-            paint(playYellow);
-            addBox({0.716f * side, playDeck + 0.966f, 0.f},
-                   {0.078f, 0.078f, 1.464f});
-            addRod({0.66f * side, playDeck + 0.072f, -0.686f},
+            addRod({0.66f * side, deck + 0.072f, -0.686f},
                    {0.66f * side, 0.f, -1.581f},
                    0.053f,
                    5);
-        }
 
         for (auto rung = 0; rung < 5; ++rung)
         {
-            const auto y = playDeck * (float) rung / 5.f + 0.174f;
+            const auto y = deck * (float) rung / 5.f + 0.174f;
             const auto z = -1.562f + 0.164f * (float) rung;
             addRod({-0.66f, y, z}, {0.66f, y, z}, 0.033f, 4);
         }
+    }
 
-        addSlide();
+    void addPlayBridge()
+    {
+        constexpr auto railingAlongZ = 0.447f;
+
+        paint(playPost);
+        addBox({0.f, playDeck, 0.f}, {playBridgeLength, 0.116f, playBridgeWidth});
+
+        for (auto side: facings)
+        {
+            const auto z = railingAlongZ * side;
+
+            paint(playYellow);
+            addBox({0.f, playDeck + 0.771f, z}, {2.279f, 0.087f, 0.064f});
+
+            paint(playPost);
+
+            for (auto bar = -3; bar <= 3; ++bar)
+            {
+                const auto x = 0.29f * (float) bar;
+                addRod({x, playDeck, z}, {x, playDeck + 0.778f, z}, 0.022f, 4);
+            }
+        }
     }
 
     // On a square with sides along x and z.
@@ -1108,12 +1187,12 @@ private:
         }
     }
 
-    void addSlide()
+    void addSlide(float deck)
     {
         constexpr auto start = 0.639f;
         constexpr auto end = 4.f;
 
-        const auto top = Vec3 {0.f, playDeck + 0.02f, start};
+        const auto top = Vec3 {0.f, deck + 0.02f, start};
         const auto foot = Vec3 {0.f, 0.14f, end};
 
         paint(playYellow);
@@ -1124,7 +1203,7 @@ private:
         useTint();
 
         for (auto side: facings)
-            addRod({0.461f * side, playDeck + 0.172f, start},
+            addRod({0.461f * side, deck + 0.172f, start},
                    {0.461f * side, 0.239f, end},
                    0.087f,
                    6);
@@ -1147,6 +1226,112 @@ private:
             const auto d = addVertex(top + across + lift, normal);
             addTriangle(a, b, c);
             addTriangle(a, c, d);
+        }
+    }
+
+    // Its tint is that of the legs.
+    void addSwings()
+    {
+        constexpr auto footBottom = -0.07f;
+        constexpr auto barHeight = 2.374f;
+        constexpr auto barReach = 1.449f;
+        constexpr auto seatHeight = 0.479f;
+
+        paint(playYellow);
+        addRod({-barReach, barHeight, 0.f}, {barReach, barHeight, 0.f}, 0.073f, 6);
+
+        for (auto side: facings)
+        {
+            useTint();
+
+            for (auto end: facings)
+                addRod({swingFeetAlongX * side, footBottom, swingFeetAlongZ * end},
+                       {swingFeetAlongX * side, barHeight, 0.f},
+                       0.059f,
+                       6);
+
+            const auto seat = swingSeatAlongX * side;
+            paint(0x212726);
+            addBox({seat, seatHeight, 0.f}, {swingSeatWidth, 0.043f, 0.28f});
+
+            paint(0xa2aca6);
+
+            for (auto chain: facings)
+                addRod({seat + 0.209f * chain, seatHeight, 0.f},
+                       {seat + 0.279f * chain, barHeight, 0.f},
+                       0.012f,
+                       3);
+        }
+    }
+
+    // Its tint is that of the wall. `holdSide` is -1 to mirror the holds along x.
+    void addClimbingWall(float holdSide)
+    {
+        constexpr auto ridgeHeight = 2.576f;
+        constexpr auto wallBottom = -0.08f;
+        constexpr auto lean = climbingFeetAlongZ / ridgeHeight;
+
+        const auto pointAt = [](float x, float height)
+        { return Vec3 {x, height, lean * (ridgeHeight - height)}; };
+
+        paint(playPost);
+
+        for (auto side: facings)
+            addRod(pointAt(climbingFeetAlongX * side, plinthBottom),
+                   pointAt(climbingFeetAlongX * side, ridgeHeight),
+                   0.065f,
+                   6);
+
+        useTint();
+        addSlopingPlate(pointAt(0.f, ridgeHeight), pointAt(0.f, wallBottom), 2.321f);
+
+        for (auto row = 0; row < 6; ++row)
+            for (auto column = 0; column < 3; ++column)
+            {
+                const auto x =
+                    -0.756f + 0.72f * (float) column + 0.114f * (float) (row % 2);
+                const auto y = 0.227f + 0.387f * (float) row;
+
+                paint(playPaints[(std::size_t) (row * 3 + column)
+                                 % playPaints.size()]);
+                addBox({holdSide * x, y, 1.555f - 0.566f * y},
+                       {0.135f, 0.118f, 0.135f});
+            }
+    }
+
+    // Its tint is that of the two beams.
+    void addMonkeyBars()
+    {
+        constexpr auto beamHeight = 2.376f;
+        constexpr auto numBars = 8;
+
+        for (auto side: facings)
+        {
+            paint(playPost);
+
+            for (auto end: facings)
+                addRod(
+                    {monkeyPostsAlongX * side,
+                     plinthBottom,
+                     monkeyPostsAlongZ * end},
+                    {monkeyPostsAlongX * side, beamHeight, monkeyPostsAlongZ * end},
+                    monkeyPostRadius,
+                    8);
+
+            useTint();
+            addBox({monkeyPostsAlongX * side, beamHeight, 0.f},
+                   {0.094f, 0.089f, 3.f});
+        }
+
+        paint(playYellow);
+
+        for (auto bar = 0; bar < numBars; ++bar)
+        {
+            const auto z = 0.402f * (float) bar - 1.4f;
+            addRod({-monkeyPostsAlongX, 2.37f, z},
+                   {monkeyPostsAlongX, 2.37f, z},
+                   0.034f,
+                   6);
         }
     }
 

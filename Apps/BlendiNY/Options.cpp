@@ -62,6 +62,11 @@ std::optional<int> parseOptions(int argc, char* argv[], Options& options)
     cli.flag("--no-shadows",
              options.noShadows,
              "leave the sun's shadows out of a snapshot or a measurement");
+    cli.option("--credits",
+               options.creditsScroll,
+               "show the credits in a snapshot or a measurement, scrolled by this "
+               "many points")
+        .atLeast(0.f);
     cli.flag("--no-lens",
              options.noLens,
              "only tone map the picture, without the original's colour response");

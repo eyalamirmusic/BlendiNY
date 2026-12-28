@@ -155,8 +155,10 @@ auto tCityExtra = test("ExtraLanes/mostOfTheCitysLeadSomewhere") = []
     auto& roads = SoakCity::get().graph->getRoads();
     auto isExtra = [](const Road& road) { return road.id < 0; };
     auto merges = [](const Road& road) { return road.mergeStart.has_value(); };
-    check(std::ranges::count_if(roads, isExtra) == 2743);
-    check(std::ranges::count_if(roads, merges) == 245);
+
+    // SoHo adds 25 lanes and the twin at its fork, and two merges in place of one.
+    check(std::ranges::count_if(roads, isExtra) == 2743 + 26);
+    check(std::ranges::count_if(roads, merges) == 245 + 1);
 };
 
 auto tSpeed = test("Corners/carsSlowDownForACornerAndLeaveItFaster") = []
@@ -257,8 +259,8 @@ auto tCity = test("Corners/everyCornerOfTheCityIsSmooth") = []
         }
     }
 
-    // SoHo's lanes, where the city has them, go straight on from two of these.
-    check(numCorners == 432 || numCorners == 430);
+    // SoHo's lanes go straight on from two of the archive's 432, and add two.
+    check(numCorners == 432);
     check(longestMove < step + 0.03);
     check(lowestCosine > 0.998);
 };

@@ -26,7 +26,7 @@ struct DrivenLane
 // The tiles' lanes, in their order, without the closed ones, and then the extra ones
 // that end where the lane beside them ends too, or that have room to merge into it.
 // Those for buses are left out. Corners out of a lane that leads into SoHo are left out, as are
-// those into a missing lane.
+// those into a missing lane. A lane that forks has its twin at the end.
 eacp::Vector<DrivenLane> drivenLanesOf(const eacp::Vector<World::Tile>& tiles,
                                        const World::AvenueLanes& avenueLanes);
 } // namespace blendiny::Traffic

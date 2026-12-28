@@ -26,7 +26,7 @@ struct SportsGrounds
 SportsGrounds sportsGroundsOf(const World::Tile& tile,
                               const World::Terrain& terrain);
 
-// Basketball hoops, and what children climb on.
+// Basketball hoops, park benches, and what children play on.
 eacp::Vector<Render::StreetObject> sportsObjectsOf(const World::Amenity& amenity,
                                                    const World::Terrain& terrain);
 

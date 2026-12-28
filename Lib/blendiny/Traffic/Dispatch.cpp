@@ -526,8 +526,10 @@ void Dispatch::updateSupply(RoadIndex road, Arrivals& arrivals)
 
     auto wasSource = supply.isSource;
 
-    // Vehicles come to a merge from the roads before it only.
-    if (activeRoads.getGraph()[road].mergeStart)
+    // Vehicles come to a merge, or to the second way at a fork, from the roads
+    // before it only.
+    if (auto& ahead = activeRoads.getGraph()[road];
+        ahead.mergeStart || ahead.isSecondTwin)
     {
         supply = {.random = supply.random};
         return;

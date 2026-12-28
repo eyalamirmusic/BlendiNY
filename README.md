@@ -26,7 +26,8 @@ ctest --preset debug
 
 The app is then in `build/debug/Apps/BlendiNY`: `BlendiNY.app` on macOS,
 `BlendiNY.exe` on Windows, `BlendiNY` on Linux. `release` is the other preset.
-M turns its sound off and on.
+M turns its sound off and on. F1 shows the credits, with the sources of the data and
+their notices, and closes them again, as does Escape.
 
 The app starts on foot in SoHo. Click to look around with the mouse and press Escape
 to let it go. W, A, S, D or the arrow keys move and turn, Shift runs, Space jumps, and

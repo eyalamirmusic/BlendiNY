@@ -68,7 +68,7 @@ public:
     // being walked on, even during a jump.
     bool canStand(World::PointXZ point, float feet) const;
 
-    // Even where the road passes under a building.
+    // Even where the road passes under a building, but not where one blocks it.
     bool isRoad(World::PointXZ point) const;
 
     // On roads, even those that pass under a building, and on paved ground and

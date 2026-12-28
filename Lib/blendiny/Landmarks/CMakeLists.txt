@@ -11,39 +11,89 @@ target_sources(blendiny-landmarks PRIVATE
         Chrysler.cpp
         ChryslerCrown.cpp
         ChryslerEagles.cpp
+        CityHallKiosks.cpp
         EmpireState.cpp
         EmpireStateCrown.cpp
         Farley.cpp
         Flatiron.cpp
         FlatironOrnament.cpp
         FortWood.cpp
+        GoldCasting.cpp
         HuntPedestal.cpp
         GrandCentral.cpp
+        GrandCentralClock.cpp
         GrandCentralFronts.cpp
+        GrandCentralRoof.cpp
+        GrandCentralViaduct.cpp
+        Guggenheim.cpp
+        GuggenheimLoggia.cpp
+        GuggenheimRotundas.cpp
         LandmarkShape.cpp
         Landmarks.cpp
+        LibertyCrown.cpp
+        LibertyHead.cpp
+        LibertyRobe.cpp
+        LibertySculpt.cpp
+        LibertyTablet.cpp
+        LibertyTorch.cpp
+        LionBody.cpp
+        LionCarving.cpp
+        LionHead.cpp
+        LionMane.cpp
         LoftShape.cpp
         MadisonSquareGarden.cpp
         MadisonSquareGardenWings.cpp
         Metropolitan.cpp
+        MetropolitanDendur.cpp
         MetropolitanPavilion.cpp
         MetropolitanPlaza.cpp
+        MetropolitanRear.cpp
         MetropolitanWings.cpp
+        NaturalHistory.cpp
+        NaturalHistoryForecourt.cpp
+        NaturalHistoryGilder.cpp
+        NaturalHistoryMemorial.cpp
+        NaturalHistoryParkWings.cpp
+        NaturalHistoryPorch.cpp
+        NaturalHistoryRose.cpp
+        NaturalHistorySouth.cpp
+        OneTimesSquare.cpp
         OneWorldTrade.cpp
         OneWorldTradeMast.cpp
         Paving.cpp
+        ParamountClock.cpp
         PennTwo.cpp
+        Prometheus.cpp
+        PrometheusFigure.cpp
+        PublicLibrary.cpp
+        PublicLibraryLions.cpp
+        PublicLibraryPortico.cpp
+        PublicLibraryRoof.cpp
+        PublicLibrarySides.cpp
+        PublicLibraryTerrace.cpp
+        PublicLibraryWings.cpp
+        RadioCity.cpp
+        RockefellerFlags.cpp
+        RockefellerGardens.cpp
         RoofsAndPanels.cpp
         RoundedPlan.cpp
         SetbackTowers.cpp
+        SignBoards.cpp
+        SignLetters.cpp
         SolidShapes.cpp
+        SpireCore.cpp
         StPatrick.cpp
         StPatrickBody.cpp
         StPatrickEastEnd.cpp
         StPatrickFront.cpp
         StPatrickTowers.cpp
         SteppedTier.cpp
+        TicketBooth.cpp
         TierStack.cpp
+        TimesSquareEast.cpp
+        TimesSquareSigns.cpp
+        TimesSquareWest.cpp
+        TwoTimesSquare.cpp
         WashingtonArch.cpp
         Woolworth.cpp)
 

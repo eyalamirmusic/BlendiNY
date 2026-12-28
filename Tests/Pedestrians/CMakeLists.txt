@@ -7,6 +7,7 @@ nano_add_executable(PedestriansTests
             PersonPoseTests.cpp
             PersonShapeTests.cpp
             PushedPeopleTests.cpp
+            RecordedStrideTests.cpp
             SidewalkRoutesTests.cpp
             SohoLoopsTests.cpp
             StepsAsideTests.cpp

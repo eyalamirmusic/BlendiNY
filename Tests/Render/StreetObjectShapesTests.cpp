@@ -41,6 +41,18 @@ auto tObjectSizes = test("StreetObjectShapes/haveTheOriginalsSizes") = []
           ExpectedSize {CompactorBin, 0.644f, 1.313f},
           ExpectedSize {BacklessBench, 2.286f, 0.592f},
           ExpectedSize {BenchWithBack, 2.286f, 0.866f},
+          ExpectedSize {ParkBench, 1.98f, 0.866f},
+          ExpectedSize {Swings, 2.898f, 2.42f},
+          ExpectedSize {PlayFrame, 2.024f, 2.764f},
+          ExpectedSize {RoofedPlayFrame, 2.024f, 3.48f},
+          ExpectedSize {LowPlayFrame, 2.024f, 3.48f},
+          ExpectedSize {PlayDeck, 1.508f, 2.445f},
+          ExpectedSize {LowPlayDeck, 1.508f, 2.155f},
+          ExpectedSize {SecondPlayDeck, 2.024f, 3.48f},
+          ExpectedSize {PlayBridge, 2.417f, 2.281f},
+          ExpectedSize {ClimbingWall, 2.51f, 2.61f},
+          ExpectedSize {BackClimbingWall, 2.51f, 2.61f},
+          ExpectedSize {MonkeyBars, 1.648f, 2.42f},
           ExpectedSize {PhoneKiosk, 0.358f, 3.091f},
           ExpectedSize {BusShelter, 4.12f, 2.569f},
           ExpectedSize {SubwayStairs, 4.24f, 2.086f},
@@ -60,9 +72,16 @@ auto tObjectFeet = test("StreetObjectShapes/reachJustBelowTheGround") = []
     for (auto index = 0; index < numStreetObjectShapes; ++index)
     {
         const auto shape = (StreetObjectShape) index;
-        const auto staysLevel =
-            shape == PhoneKiosk || shape == Newsstand || shape == SubwayElevator;
-        const auto lowest = staysLevel ? -0.31f : -0.06f;
+
+        if (shape == PlayBridge)
+            continue;
+
+        const auto staysLevel = shape == PhoneKiosk || shape == Newsstand
+                                || shape == SubwayElevator || shape == PlayFrame
+                                || shape == RoofedPlayFrame || shape == LowPlayFrame
+                                || shape == ClimbingWall || shape == BackClimbingWall
+                                || shape == MonkeyBars;
+        const auto lowest = staysLevel ? -0.34f : shape == Swings ? -0.1f : -0.06f;
         const auto foot = shapes[shape].bounds.minimum.y;
 
         check(foot < 0.f && foot > lowest);

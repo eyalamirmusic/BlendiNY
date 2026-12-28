@@ -31,7 +31,7 @@ struct CrossingPath
     Movement::PlanVector direction;
 
     // At least two.
-    eacp::Vector<CrossingPathPoint> points;
+    eacp::Vector<CrossingPathPoint> points {};
 
     // Where people wait for the signal.
     double waitingPoint = 0.0;
@@ -96,7 +96,7 @@ private:
         Movement::PlanVector kerb;
 
         // The first is the waiting point.
-        eacp::Vector<Movement::PlanVector> points;
+        eacp::Vector<Movement::PlanVector> points {};
     };
 
     struct Joint

@@ -3,21 +3,20 @@
 #include <blendiny/Bridges/Bridge.h>
 #include <blendiny/Movement/CollisionWorld.h>
 
-#include <array>
 #include <optional>
 
 namespace blendiny::Pedestrians
 {
-// Four corners in order, seen from above in world space. Convex.
-struct PlanQuad
+// An area seen from above in world space.
+struct PlanArea
 {
-    PlanQuad() = default;
-    explicit PlanQuad(const std::array<World::PointXZ, 4>& cornersToUse);
+    PlanArea() = default;
+    explicit PlanArea(World::Ring cornersToUse);
 
     // 0 inside.
     double distanceTo(Movement::PlanVector point) const;
 
-    std::array<World::PointXZ, 4> corners;
+    World::Ring corners;
     Movement::PlanBounds bounds;
 };
 
@@ -27,7 +26,7 @@ struct DeckStretch
     // Metres above sea level.
     double topAt(Movement::PlanVector point) const;
 
-    PlanQuad quad;
+    PlanArea area;
     Movement::PlanVector start;
 
     // Of length 1.
@@ -39,23 +38,25 @@ struct DeckStretch
     double depth = 0.0;
 };
 
-// What the bridges have in the way of people on the ground.
-class BridgeObstacles
+// What bridges and walls put in the way of people on the ground.
+class RouteObstacles
 {
 public:
     // Taller than anyone.
     static constexpr auto headroom = 2.1;
 
-    // Keeps a reference to the world.
-    BridgeObstacles(const eacp::Vector<Bridges::Bridge>& bridges,
-                    const Movement::CollisionWorld& worldToUse);
+    // Keeps a reference to the world. The walls are rings in world metres.
+    RouteObstacles(const eacp::Vector<Bridges::Bridge>& bridges,
+                   const eacp::Vector<World::Ring>& walls,
+                   const Movement::CollisionWorld& worldToUse);
 
     // Those that reach into the area, grown by `margin`, or nothing where none could
     // be in anyone's way.
-    std::optional<BridgeObstacles> within(const Movement::PlanBounds& area,
-                                          float margin) const;
+    std::optional<RouteObstacles> within(const Movement::PlanBounds& area,
+                                         float margin) const;
 
-    // Whether a support, or a deck without headroom, is closer than `clearance`.
+    // Whether a wall, a support or a deck without headroom is closer than
+    // `clearance`.
     bool isBlocked(Movement::PlanVector point, double clearance) const;
 
     // Whether the point is above or below a deck that runs the same way or the
@@ -63,14 +64,17 @@ public:
     bool isAlongDeck(Movement::PlanVector point, World::PointXZ direction) const;
 
 private:
-    explicit BridgeObstacles(const Movement::CollisionWorld& worldToUse);
+    explicit RouteObstacles(const Movement::CollisionWorld& worldToUse);
 
     void add(const Bridges::Bridge& bridge, const Landmarks::Deck& deck);
     bool canBeLow(const DeckStretch& deck) const;
     bool isLowAt(const DeckStretch& deck, Movement::PlanVector point) const;
 
     const Movement::CollisionWorld* world = nullptr;
-    eacp::Vector<PlanQuad> supports;
+
+    // The walls and the bridges' supports.
+    eacp::Vector<PlanArea> solids;
+
     eacp::Vector<DeckStretch> decks;
 
     // Some of the decks.

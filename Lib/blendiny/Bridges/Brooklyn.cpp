@@ -1,5 +1,6 @@
 #include "Brooklyn.h"
 #include "BridgeEntries.h"
+#include "BrooklynRamps.h"
 
 namespace blendiny::Bridges
 {
@@ -53,6 +54,8 @@ Bridge brooklyn(const World::Terrain& terrain)
     addBrooklynLamps(bridge);
     addBrooklynSupports(bridge, terrain);
     addBrooklynTowers(bridge);
+    addBrooklynRamps(bridge, terrain);
+    addBrooklynPlaza(bridge);
 
     return bridge;
 }

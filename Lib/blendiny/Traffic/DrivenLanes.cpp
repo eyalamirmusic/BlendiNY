@@ -2,6 +2,7 @@
 
 #include "RoadLegs.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 
@@ -23,6 +24,9 @@ void apply(const World::LaneRule& rule, World::TrafficLane& lane)
 
     if (rule.next)
         lane.next = rule.next;
+
+    if (!rule.path.empty())
+        lane.path = rule.path;
 
     auto stalls = eacp::Vector<World::ParkingStall> {};
 
@@ -65,6 +69,10 @@ public:
         for (auto& extra: avenueLanes.extraLanes)
             if (!extra.isForBuses())
                 extraLanes[extra.id()] = &extra;
+
+        for (auto& corner: avenueLanes.corners)
+            if (extraLanes.contains(corner.lane) && mainLanes.contains(corner.next))
+                corners[corner.lane] = &corner;
     }
 
     void pick()
@@ -87,7 +95,9 @@ public:
         {
             auto driven = besideMainLane(*extra);
 
-            if (!extra->next && !endsWithItsMainLane(*extra))
+            if (auto corner = corners.find(extra->id()); corner != corners.end())
+                driven.corner = *corner->second;
+            else if (!extra->next && !endsWithItsMainLane(*extra))
                 driven.mergesInto = mergeTargetOf(*extra);
 
             // Nothing ever drives on a merge that no lane leads to.
@@ -113,7 +123,8 @@ private:
         }
 
         return mainLanes.contains(last->mainLane)
-               && (endsWithItsMainLane(*last) || mergeTargetOf(*last));
+               && (corners.contains(last->id()) || endsWithItsMainLane(*last)
+                   || mergeTargetOf(*last));
     }
 
     bool endsWithItsMainLane(const World::ExtraLane& last) const
@@ -166,7 +177,29 @@ private:
     eacp::Vector<DrivenLane>& lanes;
     std::map<int, int> mainLanes;
     std::map<int, const World::ExtraLane*> extraLanes;
+    std::map<int, const World::LaneCorner*> corners;
 };
+
+// Adds a twin to each lane that forks.
+void addTwins(const World::AvenueLanes& avenueLanes, eacp::Vector<DrivenLane>& lanes)
+{
+    for (auto& fork: avenueLanes.forks)
+    {
+        auto isForked = [&](const DrivenLane& driven)
+        { return driven.lane.id == fork.lane; };
+
+        auto found = std::ranges::find_if(lanes, isForked);
+
+        if (found == lanes.end())
+            continue;
+
+        auto twin = *found;
+        twin.lane.id = fork.twinId();
+        twin.lane.next = fork.next;
+        twin.lane.stalls.clear();
+        lanes.add(twin);
+    }
+}
 } // namespace
 
 eacp::Vector<DrivenLane> drivenLanesOf(const eacp::Vector<World::Tile>& tiles,
@@ -207,6 +240,7 @@ eacp::Vector<DrivenLane> drivenLanesOf(const eacp::Vector<World::Tile>& tiles,
     }
 
     ExtraLanePicker {avenueLanes, lanes}.pick();
+    addTwins(avenueLanes, lanes);
 
     return lanes;
 }

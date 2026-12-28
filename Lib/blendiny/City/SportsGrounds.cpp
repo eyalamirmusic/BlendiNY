@@ -4,6 +4,7 @@
 #include "SportsGrounds.h"
 
 #include "RoadPaint.h"
+#include "SlopeProbe.h"
 
 #include <blendiny/Landmarks/SolidShapes.h>
 #include <blendiny/Render/GroundCover.h>
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 namespace blendiny::City
 {
@@ -52,7 +54,8 @@ eacp::Vector<CourtFence> fencesOf(const Amenity& amenity)
     auto fences = eacp::Vector<CourtFence> {};
     const auto isFenced = amenity.kind == AmenityKind::BasketballCourt
                           || amenity.kind == AmenityKind::HalfBasketballCourt
-                          || amenity.kind == AmenityKind::TennisCourt;
+                          || amenity.kind == AmenityKind::TennisCourt
+                          || amenity.kind == AmenityKind::VolleyballCourt;
 
     for (auto end: courtEnds)
         if (isFenced && (amenity.flags & (end > 0.f ? 2 : 1)) != 0)
@@ -84,6 +87,37 @@ struct BasketballLines
     float pole = 0.f;
 };
 
+// Around a volleyball court, which has no surface of its own.
+struct VolleyballLines
+{
+    explicit VolleyballLines(const Amenity& court)
+        : width(std::min(court.width * 0.955f, 9.f))
+        , length(std::min(court.depth * 0.943f, 18.f))
+    {
+    }
+
+    float width = 0.f;
+    float length = 0.f;
+};
+
+// Of a hockey rink. Its goals open towards the middle.
+struct HockeyRink
+{
+    static constexpr auto goalWidth = 1.86f;
+    static constexpr auto goalHeight = 1.22f;
+
+    explicit HockeyRink(const Amenity& amenity)
+        : width(std::min(amenity.width * 0.943f, 76.f))
+        , length(std::min(amenity.depth * 0.925f, 113.f))
+        , goalDepth(std::min(1.82f, (amenity.depth - length) * 0.442f))
+    {
+    }
+
+    float width = 0.f;
+    float length = 0.f;
+    float goalDepth = 0.f;
+};
+
 // Of soccer and football.
 struct PlayingField
 {
@@ -106,11 +140,23 @@ float handballWallOf(const Amenity& court)
     return court.depth * 0.5f - 0.178f;
 }
 
+bool isLargePlayground(const Amenity& amenity)
+{
+    return amenity.kind == AmenityKind::Playground && amenity.width > 7.2f;
+}
+
 PointXZ playTowerOf(const Amenity& playground)
 {
-    const auto isWide = playground.width > 7.2f;
-    return {isWide ? -playground.width * 0.218f : 0.f, -playground.depth * 0.193f};
+    return {isLargePlayground(playground) ? -playground.width * 0.218f : 0.f,
+            -playground.depth * 0.193f};
 }
+
+// Beside the first tower, and joined to it by a bridge.
+struct SecondTowerPlace
+{
+    PointXZ tower;
+    PointXZ bridge;
+};
 
 // Blendi's own, so that each court has its colours.
 std::uint32_t varietyOf(const Amenity& amenity)
@@ -120,6 +166,82 @@ std::uint32_t varietyOf(const Amenity& amenity)
 
     return (1942971u * scaled(amenity.position.x, 11.0))
            ^ (1394749u * scaled(amenity.position.z, 9.0));
+}
+
+// Large playgrounds have either this or swings.
+struct ClimbingPlace
+{
+    PointXZ frame;
+    PointXZ monkeyBars;
+};
+
+std::optional<ClimbingPlace> climbingPlaceOf(const Amenity& playground)
+{
+    if (!isLargePlayground(playground) || varietyOf(playground) % 3 != 1)
+        return {};
+
+    const auto x = playground.width * 0.181f;
+    return ClimbingPlace {.frame = {x, -playground.depth * 0.149f},
+                          .monkeyBars = {x, playground.depth * 0.157f}};
+}
+
+std::optional<PointXZ> swingsOf(const Amenity& playground)
+{
+    if (!isLargePlayground(playground) || climbingPlaceOf(playground))
+        return {};
+
+    return PointXZ {playground.width * 0.19f, playground.depth * 0.178f};
+}
+
+std::optional<SecondTowerPlace> secondTowerOf(const Amenity& playground)
+{
+    if (!swingsOf(playground))
+        return {};
+
+    const auto z = playTowerOf(playground).z;
+    return SecondTowerPlace {.tower = {playground.width * 0.197f, z},
+                             .bridge = {0.f, z}};
+}
+
+// Every large playground has one bench, and its record's flag adds the second.
+eacp::Vector<PointXZ> playgroundBenchesOf(const Amenity& playground)
+{
+    if (!isLargePlayground(playground))
+        return {};
+
+    const auto z = playground.depth * 0.437f;
+    auto benches = eacp::Vector<PointXZ> {{-1.491f, z}};
+
+    if (playground.flags != 0)
+        benches.add({1.583f, z});
+
+    return benches;
+}
+
+// The two squares of the 9/11 Memorial, larger than any pool for swimming.
+bool isMemorialPool(const Amenity& pool)
+{
+    return std::min(pool.width, pool.depth) > 50.f;
+}
+
+bool isInCentralPark(PointXZ place)
+{
+    return place.x > -1770.f && place.x < -312.f && place.z > -9150.f
+           && place.z < -4980.f;
+}
+
+// Mostly green in Central Park, and mostly brown elsewhere.
+std::uint32_t benchPaintOf(const Amenity& bench)
+{
+    constexpr auto greens = std::array {0x41705cu, 0x497565u, 0x305545u};
+    constexpr auto browns = std::array {0xba8961u, 0xb28965u, 0x966c50u, 0xae754au};
+
+    const auto variety = varietyOf(bench);
+    const auto isGreen =
+        isInCentralPark(bench.position) ? variety % 5 != 0 : variety % 3 == 1;
+
+    return isGreen ? greens[variety % greens.size()]
+                   : browns[variety % browns.size()];
 }
 
 // The original's grain takes an eighth of the light.
@@ -162,6 +284,12 @@ public:
             addDiamond(amenity);
         else if (amenity.kind == AmenityKind::Playground)
             addPlayground(amenity);
+        else if (amenity.kind == AmenityKind::VolleyballCourt)
+            addVolleyballCourt(amenity);
+        else if (amenity.kind == AmenityKind::Pool)
+            addPool(amenity);
+        else if (amenity.kind == AmenityKind::HockeyRink)
+            addHockeyRink(amenity);
 
         for (const auto& fence: fencesOf(amenity))
             addFence(fence);
@@ -454,16 +582,176 @@ private:
 
         for (auto side: courtEnds)
         {
-            constexpr auto top = Vec3 {0.f, 1.074f, 0.f};
-            const auto middle = onGround({});
-            const auto foot = onGround({side * (court.width * 0.5f - 0.078f), 0.f});
-
             addLine({side * singles, -d * 0.5f}, {side * singles, d * 0.5f});
             addLine({-singles, side * service}, {singles, side * service});
-            addRod(foot, foot + top, 0.124f, fencePaint);
-            addRod(middle + top, foot + top, 0.048f, courtWhite);
-            addWires(middle, foot, top.y, 0.12f, 0x282b27u);
         }
+
+        addNet(court,
+               {.top = 1.074f, .postPaint = fencePaint, .meshPaint = 0x282b27u});
+    }
+
+    struct Net
+    {
+        // Metres above the ground.
+        float bottom = 0.f;
+        float top = 0.f;
+
+        std::uint32_t postPaint = 0;
+        std::uint32_t meshPaint = 0;
+    };
+
+    // Across the middle, from post to post. It follows the ground.
+    void addNet(const Amenity& court, const Net& net)
+    {
+        constexpr auto cordThickness = 0.048f;
+        const auto top = Vec3 {0.f, net.top, 0.f};
+        const auto bottom = Vec3 {0.f, net.bottom, 0.f};
+        const auto middle = onGround({});
+
+        for (auto side: courtEnds)
+        {
+            const auto foot = onGround({side * (court.width * 0.5f - 0.078f), 0.f});
+
+            addRod(foot, foot + top, 0.124f, net.postPaint);
+            addRod(middle + top, foot + top, cordThickness, courtWhite);
+            addWires(middle + bottom,
+                     foot + bottom,
+                     net.top - net.bottom,
+                     0.12f,
+                     net.meshPaint);
+
+            if (net.bottom > 0.f)
+                addRod(middle + bottom,
+                       foot + bottom,
+                       0.5f * cordThickness,
+                       courtWhite);
+        }
+    }
+
+    void addVolleyballCourt(const Amenity& court)
+    {
+        constexpr auto navy = 0x15435cu;
+        constexpr auto border = 0x21497fu;
+        constexpr auto attackLine = 0x225687u;
+        const auto [w, d] = VolleyballLines {court};
+
+        addOutline({}, w, d, border);
+        addLine({-w * 0.5f, 0.f}, {w * 0.5f, 0.f}, navy);
+
+        for (auto end: courtEnds)
+            addLine(
+                {-w * 0.5f, end * d / 6.f}, {w * 0.5f, end * d / 6.f}, attackLine);
+
+        addNet(court,
+               {.bottom = 1.453f,
+                .top = 2.419f,
+                .postPaint = navy,
+                .meshPaint = 0xdee2ddu});
+    }
+
+    void addPool(const Amenity& pool)
+    {
+        constexpr auto laneWidth = 2.453f;
+        constexpr auto numFloats = 18;
+        const auto w = pool.width;
+        const auto d = pool.depth;
+        const auto numLanes = std::max(1, (int) std::floor(w / laneWidth));
+        const auto lane = w / (float) numLanes;
+
+        cover = GroundCover::Water;
+
+        if (isMemorialPool(pool))
+        {
+            addSurface({0.f, -d * 0.5f}, {0.f, d * 0.5f}, w, 0x34525au);
+            addOutline({}, w, d, 0x4a4641u, 0.9f);
+            return;
+        }
+
+        addSurface({0.f, -d * 0.5f}, {0.f, d * 0.5f}, w, 0x58a8adu);
+        addOutline({}, w, d, 0xd2c8acu, 0.29f);
+
+        for (auto index = 0; index < numLanes; ++index)
+        {
+            const auto start = lane * (float) index - w * 0.5f;
+            const auto middle = start + lane * 0.5f;
+            addLine({middle, -d * 0.357f}, {middle, d * 0.357f}, 0x306d81u, 0.143f);
+
+            if (index == 0)
+                continue;
+
+            for (auto item = 0; item < numFloats; ++item)
+            {
+                const auto z = d * (0.054f * (float) item - 0.486f);
+                addLine({start, z},
+                        {start, z + d * 0.054f},
+                        item % 2 == 0 ? 0xc54a34u : courtWhite,
+                        0.079f);
+            }
+        }
+    }
+
+    void addHockeyRink(const Amenity& amenity)
+    {
+        constexpr auto navy = 0x15435cu;
+        constexpr auto red = 0xa44532u;
+        const auto rink = HockeyRink {amenity};
+        const auto w = rink.width;
+        const auto d = rink.length;
+
+        addSurface({0.f, -d * 0.5f}, {0.f, d * 0.5f}, w, 0x799394u);
+        addOutline({}, w, d, courtWhite, 0.133f);
+        addLine({-w * 0.5f, 0.f}, {w * 0.5f, 0.f}, red, 0.14f);
+        addArc({}, std::min(9.15f, w * 0.144f), 0.f, fullCircle, navy, 0.125f);
+
+        for (auto end: courtEnds)
+        {
+            const auto blueLine = end * d * 0.155f;
+            addLine({-w * 0.5f, blueLine}, {w * 0.5f, blueLine}, navy, 0.23f);
+
+            for (auto side: courtEnds)
+                addArc({side * w * 0.231f, end * d * 0.285f},
+                       std::min(4.48f, w * 0.187f),
+                       0.f,
+                       fullCircle,
+                       red,
+                       0.096f);
+
+            addHockeyGoal(end, rink);
+        }
+    }
+
+    // With a net at its back and sides.
+    void addHockeyGoal(float end, const HockeyRink& rink)
+    {
+        constexpr auto paint = 0xb74832u;
+        constexpr auto thickness = 0.104f;
+        constexpr auto backHeight = 0.74f * HockeyRink::goalHeight;
+        constexpr auto mesh = 0.12f;
+        constexpr auto top = Vec3 {0.f, HockeyRink::goalHeight, 0.f};
+        constexpr auto backTop = Vec3 {0.f, backHeight, 0.f};
+
+        const auto front = end * rink.length * 0.5f;
+        const auto back = front + end * rink.goalDepth;
+
+        const auto footAt = [&](float side, float z)
+        { return onGround({side * HockeyRink::goalWidth * 0.5f, z}); };
+
+        for (auto side: courtEnds)
+        {
+            const auto post = footAt(side, front);
+            const auto brace = footAt(side, back);
+            addRod(post, post + top, thickness, paint);
+            addRod(brace, brace + backTop, 0.6f * thickness, paint);
+            addRod(post + top, brace + backTop, 0.6f * thickness, paint);
+            addWires(post, brace, backHeight, mesh, courtWhite);
+        }
+
+        const auto left = footAt(-1.f, back);
+        const auto right = footAt(1.f, back);
+        addRod(
+            footAt(-1.f, front) + top, footAt(1.f, front) + top, thickness, paint);
+        addRod(left + backTop, right + backTop, 0.7f * thickness, paint);
+        addWires(left, right, backHeight, mesh, courtWhite);
     }
 
     void addHandballCourt(const Amenity& court)
@@ -582,6 +870,7 @@ private:
 
     void addPlayground(const Amenity& playground)
     {
+        constexpr auto softGround = 0x6e826bu;
         const auto w = playground.width;
         const auto d = playground.depth;
 
@@ -592,6 +881,12 @@ private:
         addDisc(playTowerOf(playground),
                 std::min(w * 0.215f, d * 0.187f),
                 variety % 3 != 0 ? 0x457c84u : 0x865448u);
+
+        if (const auto swings = swingsOf(playground))
+            addDisc(*swings, 1.36f, softGround);
+
+        if (climbingPlaceOf(playground))
+            addDisc({w * 0.214f, d * 0.164f}, 1.36f, softGround);
     }
 
     const World::Terrain& terrain;
@@ -609,6 +904,20 @@ private:
     Shapes::RoadMarkingMesh lines;
     Shapes::RoofDetailMesh walls;
 };
+
+// `feet`: metres from the object's middle, along its own axes.
+void standOnFeet(Render::StreetObject& object,
+                 PointXZ feet,
+                 const World::Terrain& terrain)
+{
+    constexpr auto steepest = 0.4f;
+    const auto place = PointXZ {object.foot.x, object.foot.z};
+
+    object.slopeAlongX = SlopeProbe {terrain, place, feet.x, steepest}.along(
+        World::localXAxis(object.yaw));
+    object.slopeAlongZ = SlopeProbe {terrain, place, feet.z, steepest}.along(
+        World::localZAxis(object.yaw));
+}
 } // namespace
 
 Landmarks::Frame frameOf(const Amenity& amenity)
@@ -629,8 +938,7 @@ SportsGrounds sportsGroundsOf(const World::Tile& tile, const World::Terrain& ter
 eacp::Vector<Render::StreetObject> sportsObjectsOf(const Amenity& amenity,
                                                    const World::Terrain& terrain)
 {
-    constexpr auto playPaints =
-        std::array {0xcb5a34u, 0x157797u, 0x357e63u, 0xd09933u};
+    constexpr auto benchFeet = PointXZ {0.73f, 0.2f};
 
     auto objects = eacp::Vector<Render::StreetObject> {};
 
@@ -662,10 +970,79 @@ eacp::Vector<Render::StreetObject> sportsObjectsOf(const Amenity& amenity,
     }
 
     if (amenity.kind == AmenityKind::Playground)
-        add(StreetObjectShape::PlayTower,
-            playTowerOf(amenity),
-            0.f,
-            playPaints[varietyOf(amenity) % playPaints.size()]);
+    {
+        const auto paintAt = [&](std::uint32_t index)
+        { return Render::playPaints[index % Render::playPaints.size()]; };
+
+        const auto variety = varietyOf(amenity);
+        const auto paint = paintAt(variety);
+        const auto railingPaint = paintAt(variety + 1);
+        const auto climbing = climbingPlaceOf(amenity);
+        const auto tower = playTowerOf(amenity);
+
+        if (!isLargePlayground(amenity))
+        {
+            add(StreetObjectShape::LowPlayFrame, tower, 0.f, railingPaint);
+            add(StreetObjectShape::LowPlayDeck, tower, 0.f, paint);
+        }
+        else
+        {
+            add(climbing ? StreetObjectShape::PlayFrame
+                         : StreetObjectShape::RoofedPlayFrame,
+                tower,
+                0.f,
+                railingPaint);
+            add(StreetObjectShape::PlayDeck, tower, 0.f, paint);
+        }
+
+        if (const auto second = secondTowerOf(amenity))
+        {
+            add(StreetObjectShape::PlayFrame,
+                second->tower,
+                World::halfTurn,
+                railingPaint);
+            add(StreetObjectShape::SecondPlayDeck, second->tower, 0.f, paint);
+            add(StreetObjectShape::PlayBridge, second->bridge, 0.f, paint);
+        }
+
+        if (const auto swings = swingsOf(amenity))
+        {
+            add(StreetObjectShape::Swings, *swings, 0.f, paint);
+            standOnFeet(objects.back(),
+                        {Render::swingFeetAlongX, Render::swingFeetAlongZ},
+                        terrain);
+        }
+
+        if (climbing)
+        {
+            add(StreetObjectShape::ClimbingWall, climbing->frame, 0.f, railingPaint);
+            add(StreetObjectShape::BackClimbingWall,
+                climbing->frame,
+                World::halfTurn,
+                paint);
+            add(StreetObjectShape::MonkeyBars, climbing->monkeyBars, 0.f, paint);
+        }
+
+        for (const auto& bench: playgroundBenchesOf(amenity))
+        {
+            add(StreetObjectShape::ParkBench,
+                bench,
+                World::halfTurn,
+                benchPaintOf(amenity));
+            standOnFeet(objects.back(), benchFeet, terrain);
+        }
+    }
+
+    if (amenity.kind == AmenityKind::Bench)
+    {
+        // On soil, and its record's back is towards minus z.
+        add(StreetObjectShape::ParkBench,
+            {},
+            World::halfTurn,
+            benchPaintOf(amenity));
+        objects.back().foot.y -= courtLevel;
+        standOnFeet(objects.back(), benchFeet, terrain);
+    }
 
     return objects;
 }
@@ -688,8 +1065,23 @@ eacp::Vector<SolidBlock> solidBlocksOf(const Amenity& amenity)
             blocks.add({0.f, -court.pole, 0.226f, 0.226f});
     }
 
-    if (amenity.kind == AmenityKind::TennisCourt)
+    if (amenity.kind == AmenityKind::TennisCourt
+        || amenity.kind == AmenityKind::VolleyballCourt)
         blocks.add({0.f, 0.f, amenity.width, thin});
+
+    if (amenity.kind == AmenityKind::Bench)
+        blocks.add({0.f, 0.f, amenity.width, amenity.depth});
+
+    if (amenity.kind == AmenityKind::HockeyRink)
+    {
+        const auto rink = HockeyRink {amenity};
+
+        for (auto end: courtEnds)
+            blocks.add({0.f,
+                        end * (rink.length + rink.goalDepth) * 0.5f,
+                        HockeyRink::goalWidth,
+                        rink.goalDepth});
+    }
 
     if (amenity.kind == AmenityKind::SoccerField)
     {
@@ -714,6 +1106,51 @@ eacp::Vector<SolidBlock> solidBlocksOf(const Amenity& amenity)
 
         blocks.add({x, z, tower, tower});
         blocks.add({x, z + Render::slideEnd - 0.5f * slideLength, 1.f, slideLength});
+
+        // The bridge is too low to walk under.
+        if (const auto second = secondTowerOf(amenity))
+        {
+            blocks.add({second->tower.x, second->tower.z, tower, tower});
+            blocks.add({second->bridge.x,
+                        second->bridge.z,
+                        Render::playBridgeLength,
+                        Render::playBridgeWidth});
+        }
+
+        if (const auto swings = swingsOf(amenity))
+        {
+            constexpr auto seats =
+                2.f * Render::swingSeatAlongX + Render::swingSeatWidth;
+            blocks.add({swings->x, swings->z, seats, 0.28f});
+
+            for (auto side: courtEnds)
+                blocks.add({swings->x + side * Render::swingFeetAlongX,
+                            swings->z,
+                            thin,
+                            2.f * Render::swingFeetAlongZ + thin});
+        }
+
+        if (const auto climbing = climbingPlaceOf(amenity))
+        {
+            constexpr auto post = 2.f * Render::monkeyPostRadius;
+            const auto [frameX, frameZ] = climbing->frame;
+            const auto [barsX, barsZ] = climbing->monkeyBars;
+
+            blocks.add({frameX,
+                        frameZ,
+                        2.f * Render::climbingFeetAlongX + thin,
+                        2.f * Render::climbingFeetAlongZ + thin});
+
+            for (auto side: courtEnds)
+                for (auto end: courtEnds)
+                    blocks.add({barsX + side * Render::monkeyPostsAlongX,
+                                barsZ + end * Render::monkeyPostsAlongZ,
+                                post,
+                                post});
+        }
+
+        for (const auto& bench: playgroundBenchesOf(amenity))
+            blocks.add({bench.x, bench.z, 1.98f, 0.51f});
     }
 
     return blocks;

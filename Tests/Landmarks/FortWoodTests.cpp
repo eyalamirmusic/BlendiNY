@@ -1,6 +1,7 @@
 #include <blendiny/City/CityMeshes.h>
 #include <blendiny/Landmarks/HuntPedestal.h>
 #include <blendiny/Landmarks/LandmarkEntries.h>
+#include <blendiny/Landmarks/LibertyFigure.h>
 #include <blendiny/Landmarks/SolidShapes.h>
 #include <blendiny/Movement/Footprints.h>
 #include <blendiny/Movement/GroundLevels.h>
@@ -69,22 +70,42 @@ const Island& island()
     return shared;
 }
 
+Shapes::RoofDetailMesh meshOf(const Landmarks::Landmark& fort)
+{
+    auto mesh = Shapes::RoofDetailMesh {};
+    Landmarks::addSolids(mesh, fort, island().terrain);
+    return mesh;
+}
+
+float topOf(const Shapes::RoofDetailMesh& mesh)
+{
+    auto bounds = EACPModels::Bounds {};
+
+    for (auto& vertex: mesh.vertices)
+        bounds.include(vertex.position);
+
+    return bounds.maximum.y - island().base;
+}
+
 auto tFortHeights = test("FortWood/thePedestalEndsAtTheStatuesFeet") = []
 {
     auto& fort = island().fort;
     check(fort.tiers.size() == 1);
     check(fort.tiers[0].top == Landmarks::HuntPedestal::foot);
 
-    auto mesh = Shapes::RoofDetailMesh {};
-    Landmarks::addSolids(mesh, fort, island().terrain);
-    auto bounds = EACPModels::Bounds {};
+    auto statue = Landmarks::Landmark {};
+    Landmarks::addLibertyFigure(statue);
+    auto withoutStatue = fort;
+    withoutStatue.solids.resize(fort.solids.size() - statue.solids.size());
 
-    for (auto& vertex: mesh.vertices)
-        bounds.include(vertex.position);
-
-    check(std::abs(bounds.maximum.y - island().base - 46.95f) < 0.001f);
-    check(mesh.indices.size() / 3 < 20'000);
+    auto pedestal = meshOf(withoutStatue);
+    check(std::abs(topOf(pedestal) - 46.95f) < 0.001f);
+    check(std::abs(topOf(pedestal) - Landmarks::LibertyFigure::foot) < 0.02f);
+    check(pedestal.indices.size() / 3 < 20'000);
 };
+
+auto tTorchHeight = test("FortWood/theTorchEndsAtTheStatuesFullHeight") = []
+{ check(std::abs(topOf(meshOf(island().fort)) - 92.99f) < 0.01f); };
 
 auto tOldBlock = test("FortWood/nothingIsLeftOfTheSurveyedBlock") = []
 {

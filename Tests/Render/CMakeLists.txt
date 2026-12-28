@@ -25,6 +25,7 @@ nano_add_executable(RenderTests
             RoofDetailRendererTests.cpp
             SceneSurfaceTests.cpp
             SceneTargetTests.cpp
+            ScreenRendererTests.cpp
             ShadowCasterTests.cpp
             ShadowReceivingTests.cpp
             SignalRendererTests.cpp

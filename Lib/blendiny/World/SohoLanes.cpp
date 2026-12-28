@@ -3,6 +3,8 @@
 
 #include "SohoLanes.h"
 
+#include "SohoStalls.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -206,7 +208,7 @@ float stopDistanceBefore(int column)
     return column == thompsonColumn || column == crosbyColumn ? 10.8f : 8.9f;
 }
 
-TrafficLane laneFrom(int id, int next, float speed, Path path)
+TrafficLane laneFrom(int id, std::optional<int> next, float speed, Path path)
 {
     auto lane = TrafficLane {};
     lane.id = id;
@@ -331,14 +333,48 @@ Path pathIntoWattsStreet(PointXZ start)
     return path;
 }
 
-// Everyone turns into Watts Street. Those who go on to Canal Street in the original
-// would have to join its traffic.
+namespace WestBroadway
+{
+constexpr auto laneToBroome = 93202;
+constexpr auto laneToGrand = 93203;
+constexpr auto laneToCanal = 93204;
+
+// From where the turn into Canal Street starts.
+Path turnIntoCanalStreet()
+{
+    return {{-158.28f, 255.42f},
+            {-158.64f, 257.48f},
+            {-159.37f, 259.44f},
+            {-160.64f, 261.21f},
+            {-162.24f, 262.56f},
+            {-164.2f, 263.51f},
+            {-166.23f, 263.89f},
+            {-168.39076f, 263.48962f}};
+}
+} // namespace WestBroadway
+
+float lengthOf(const Path& path)
+{
+    auto length = 0.f;
+
+    for (auto index = 1; index < path.size(); ++index)
+        length += std::hypot(path[index].x - path[index - 1].x,
+                             path[index].z - path[index - 1].z);
+
+    return length;
+}
+
+// Forks before Broome Street: into Watts Street, and on to Canal Street.
 void addSouthboundWestBroadway(SohoLanes& soho)
 {
+    using namespace WestBroadway;
+
     constexpr auto x = -151.6f;
     constexpr auto wattsLane = 93205;
     constexpr auto wattsNode = 158;
     constexpr auto wattsExit = 5733;
+    constexpr auto canalNode = 2598;
+    constexpr auto metresFromLineToEndOfTurn = 21.4f;
     constexpr auto beforeBroome = PointXZ {x, -0.64f};
 
     auto prince = PointXZ {x, crossStreets[0].z};
@@ -352,15 +388,269 @@ void addSouthboundWestBroadway(SohoLanes& soho)
         soho.lanes.create(laneFrom(93201, 93202, 7.5f, {prince, spring}));
     setSignal(toSpring, nodeAt(1, westBroadwayColumn), 10.327f);
 
-    auto& toBroome =
-        soho.lanes.create(laneFrom(93202, wattsLane, 7.5f, {spring, beforeBroome}));
+    auto& toBroome = soho.lanes.create(
+        laneFrom(laneToBroome, wattsLane, 7.5f, {spring, beforeBroome}));
     setSignal(toBroome, nodeAt(broomeStreetIndex, westBroadwayColumn), 0.687f);
+
+    auto grand = PointXZ {x, crossStreets[3].z};
+    auto& toGrand = soho.lanes.create(
+        laneFrom(laneToGrand, laneToCanal, 7.5f, {beforeBroome, grand}));
+    setSignal(toGrand, nodeAt(3, westBroadwayColumn), 10.327f);
+
+    auto turn = turnIntoCanalStreet();
+    auto& toCanal = soho.lanes.create(laneFrom(
+        laneToCanal, {}, 7.5f, {grand, {x, 144.f}, {-154.73f, 185.f}, turn[0]}));
+    setSignal(toCanal, canalNode, metresFromLineToEndOfTurn - lengthOf(turn));
 
     auto& watts = soho.lanes.create(
         laneFrom(wattsLane, wattsExit, 7.6f, pathIntoWattsStreet(beforeBroome)));
     setSignal(watts, wattsNode, 12.12f);
 
     soho.entries[448] = 93200;
+}
+
+const TrafficLane* findLane(const eacp::Vector<Tile>& tiles, int id)
+{
+    for (auto& tile: tiles)
+        for (auto& lane: tile.trafficLanes)
+            if (lane.id == id)
+                return &lane;
+
+    return nullptr;
+}
+
+LaneRule& ruleOf(AvenueLanes& lanes, int lane)
+{
+    auto found = std::ranges::find(lanes.rules, lane, &LaneRule::lane);
+
+    if (found != lanes.rules.end())
+        return *found;
+
+    auto& rule = lanes.rules.create();
+    rule.lane = lane;
+    return rule;
+}
+
+void replacePath(AvenueLanes& lanes, int lane, Path path)
+{
+    auto& rule = ruleOf(lanes, lane);
+    rule.isStraightened = false;
+    rule.path = std::move(path);
+}
+
+void addWestBroadwayFork(AvenueLanes& lanes)
+{
+    using namespace WestBroadway;
+
+    lanes.forks.add({.lane = laneToBroome, .next = laneToGrand});
+    lanes.corners.add({.lane = laneToCanal,
+                       .side = TurnSide::Right,
+                       .next = 15918,
+                       .entryDistance = 11.9f,
+                       .path = turnIntoCanalStreet()});
+}
+
+namespace Broadway
+{
+constexpr auto laneToHouston = 5078;
+constexpr auto laneOverHouston = 6771;
+constexpr auto lanePastHouston = 3434;
+constexpr auto firstLaneInSoho = 93800;
+
+constexpr auto westSlot = 1;
+constexpr auto eastSlot = 2;
+constexpr auto westX = 158.415f;
+constexpr auto eastX = 164.755f;
+
+// Follows Broadway's lanes from Houston Street on.
+class SideLane
+{
+public:
+    SideLane(AvenueLanes& lanesToExtend, int slotToUse)
+        : lanes(lanesToExtend)
+        , slot(slotToUse)
+    {
+    }
+
+    int firstId() const { return ExtraLane::idFor(laneToHouston, slot); }
+
+    void add(int mainLane, Path path)
+    {
+        auto extra = ExtraLane {};
+        extra.mainLane = mainLane;
+        extra.slot = slot;
+        extra.path = std::move(path);
+
+        if (previous >= 0)
+            lanes.extraLanes[previous].next = extra.id();
+
+        previous = lanes.extraLanes.size();
+        lanes.extraLanes.add(extra);
+    }
+
+    // Through SoHo, up to its last cross street.
+    void addAlong(float x, Path lead)
+    {
+        auto id = firstLaneInSoho;
+
+        for (auto& street: crossStreets)
+        {
+            lead.add({x, street.z});
+            add(id++, lead);
+            lead = {{x, street.z}};
+        }
+    }
+
+    void leadTo(int next) { lanes.extraLanes[previous].next = next; }
+    int lastId() const { return lanes.extraLanes[previous].id(); }
+
+private:
+    AvenueLanes& lanes;
+    int slot = 0;
+    int previous = -1;
+};
+
+LaneCorner turnIntoGrandStreet(int lane)
+{
+    constexpr auto radius = 8.06f;
+    constexpr auto numSteps = 11;
+    constexpr auto quarterTurn = 1.5707964f;
+
+    // Grand Street's lane bends towards its south kerb there.
+    auto grand = pathOfBlock(crossStreets[3], broadwayColumn);
+    auto share = (eastX + radius - grand[1].x) / (grand[2].x - grand[1].x);
+    auto end = std::lerp(grand[1].z, grand[2].z, share);
+    auto entry = lengthOf({grand[0], grand[1], {eastX + radius, end}});
+    auto path = Path {{eastX, end - radius}};
+
+    for (auto step = 1; step <= numSteps; ++step)
+    {
+        auto angle = (float) step * quarterTurn / numSteps;
+        path.add({eastX + radius * (1.f - std::cos(angle)),
+                  end - radius + radius * std::sin(angle)});
+    }
+
+    return {.lane = lane,
+            .side = TurnSide::Left,
+            .next = crossStreets[3].firstId + numAvenues - 2,
+            .entryDistance = entry,
+            .path = std::move(path)};
+}
+} // namespace Broadway
+
+void addBroadwaySideLanes(AvenueLanes& lanes)
+{
+    using namespace Broadway;
+
+    constexpr auto laneBeforeHouston = 5077;
+    constexpr auto laneAfterSoho = 6151;
+    constexpr auto lastLaneInSoho = firstLaneInSoho + (int) crossStreets.size();
+
+    // The tiles' own lane moves to the middle.
+    replacePath(lanes,
+                laneToHouston,
+                {{160.58f, -545.49f}, {161.27f, -491.f}, {161.27f, -478.09f}});
+    replacePath(lanes, laneOverHouston, {{161.27f, -478.09f}, {161.27f, -459.08f}});
+    replacePath(lanes, lanePastHouston, {{161.27f, -459.08f}, {161.32f, -385.28f}});
+
+    auto west = SideLane {lanes, westSlot};
+
+    for (auto& extra: lanes.extraLanes)
+        if (extra.mainLane == laneBeforeHouston && extra.slot == westSlot)
+            extra.next = west.firstId();
+
+    west.add(laneToHouston,
+             {{157.46f, -545.48f}, {158.1f, -491.f}, {158.1f, -478.09f}});
+    west.add(laneOverHouston, {{158.1f, -478.09f}, {158.1f, -459.08f}});
+    west.add(lanePastHouston, {{158.1f, -459.08f}, {158.19f, -385.28f}});
+    west.addAlong(westX,
+                  {{158.19f, -385.28f}, {158.63f, -349.f}, {158.63f, -328.f}});
+    west.add(
+        lastLaneInSoho,
+        {{westX, 135.f}, {158.11f, 145.f}, {157.14f, 166.f}, {156.08f, 196.6f}});
+    west.leadTo(ExtraLane::idFor(laneAfterSoho, westSlot));
+
+    auto east = SideLane {lanes, eastSlot};
+    east.add(laneToHouston,
+             {{163.905f, -541.8f}, {164.41f, -491.f}, {164.41f, -478.09f}});
+    east.add(laneOverHouston, {{164.41f, -478.09f}, {164.41f, -459.08f}});
+    east.add(lanePastHouston, {{164.41f, -459.08f}, {164.46f, -385.28f}});
+    east.addAlong(eastX,
+                  {{164.46f, -385.28f}, {164.97f, -349.f}, {164.97f, -328.f}});
+    lanes.corners.add(turnIntoGrandStreet(east.lastId()));
+}
+
+// Traffic along Canal Street moves over to a second lane, and leaves the first to
+// those who turn into the street.
+struct SecondCanalLane
+{
+    static constexpr auto slot = 0;
+
+    PointXZ beside(PointXZ point) const
+    {
+        return {point.x + shift.x, point.z + shift.z};
+    }
+
+    // From the lane before it, halfway along.
+    Path pathOver(const TrafficLane& before, PointXZ mainStart) const
+    {
+        constexpr auto numSteps = 8;
+        auto start = before.path.front();
+        auto end = before.path.back();
+        auto path = Path {start};
+
+        for (auto step = 0; step <= numSteps; ++step)
+        {
+            auto share = (float) step / numSteps;
+            auto moved = share * share * (3.f - 2.f * share);
+            auto along = 0.15f + 0.61f * share;
+
+            path.add({start.x + (end.x - start.x) * along + shift.x * moved,
+                      start.z + (end.z - start.z) * along + shift.z * moved});
+        }
+
+        path.add(beside(mainStart));
+        return path;
+    }
+
+    int laneBefore = 0;
+    eacp::Vector<int> mainLanes;
+    PointXZ shift;
+};
+
+void add(AvenueLanes& lanes,
+         const SecondCanalLane& second,
+         const eacp::Vector<Tile>& tiles)
+{
+    auto* before = findLane(tiles, second.laneBefore);
+    auto* first = findLane(tiles, second.mainLanes.front());
+
+    if (before == nullptr || first == nullptr)
+        return;
+
+    replacePath(lanes, before->id, second.pathOver(*before, first->path.front()));
+    ruleOf(lanes, before->id).next =
+        ExtraLane::idFor(first->id, SecondCanalLane::slot);
+
+    for (auto index = 0; index < second.mainLanes.size(); ++index)
+    {
+        auto* main = findLane(tiles, second.mainLanes[index]);
+
+        if (main == nullptr)
+            return;
+
+        auto extra = ExtraLane {};
+        extra.mainLane = main->id;
+        extra.slot = SecondCanalLane::slot;
+        extra.path = {second.beside(main->path.front()),
+                      second.beside(main->path.back())};
+
+        if (index + 1 < second.mainLanes.size())
+            extra.next =
+                ExtraLane::idFor(second.mainLanes[index + 1], SecondCanalLane::slot);
+
+        lanes.extraLanes.add(extra);
+    }
 }
 
 TileKey tileAt(PointXZ point)
@@ -381,6 +671,7 @@ SohoLanes SohoLanes::create()
         addAvenue(soho, avenue);
 
     addSouthboundWestBroadway(soho);
+    addSohoStalls(soho.lanes);
     return soho;
 }
 
@@ -416,5 +707,32 @@ eacp::Vector<Tile> laneTilesWithSoho(const eacp::Vector<Tile>& tiles)
     }
 
     return result;
+}
+
+AvenueLanes avenueLanesWithSoho(AvenueLanes lanes, const eacp::Vector<Tile>& tiles)
+{
+    addWestBroadwayFork(lanes);
+    addBroadwaySideLanes(lanes);
+
+    add(lanes,
+        {.laneBefore = 1269,
+         .mainLanes = {4596, 10622, 4929, 10893, 3307},
+         .shift = {0.56f, -3.03f}},
+        tiles);
+    add(lanes,
+        {.laneBefore = 3476,
+         .mainLanes = {15918, 1065, 9754, 9755, 11125},
+         .shift = {-0.56f, 3.03f}},
+        tiles);
+
+    return lanes;
+}
+
+bool isOnBroadwaysAddedLane(int laneBeside, PointXZ position)
+{
+    return (laneBeside == Broadway::laneToHouston
+            || laneBeside == Broadway::lanePastHouston)
+           && position.x > 163.f && position.x < 167.f && position.z > -545.f
+           && position.z < -385.f;
 }
 } // namespace blendiny::World

@@ -259,6 +259,9 @@ Landmark grandCentral()
     GrandCentral::addWalls(landmark);
     GrandCentral::addStreetLevel(landmark);
     GrandCentral::addFronts(landmark);
+    GrandCentral::addRoof(landmark);
+    GrandCentral::addClock(landmark);
+    GrandCentral::addViaduct(landmark);
 
     return landmark;
 }

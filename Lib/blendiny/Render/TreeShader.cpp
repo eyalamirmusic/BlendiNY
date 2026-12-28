@@ -191,7 +191,7 @@ void TreeShader::define()
     auto colour = mix(bark.xyz(), leafAndForm.xyz(), shadeAndLeaf.y());
 
     auto surfaceNormal = normalize(varying(normal));
-    auto albedo = varying(colour * shadeAndLeaf.x());
+    auto albedo = varying(colour * shadeAndLeaf.x(), insideTriangle);
     auto viewDepth = varying(clipPosition.w());
     auto isLeaf = varying(shadeAndLeaf.y());
 
@@ -208,7 +208,8 @@ void TreeShader::define()
     auto litFromBehind = light.sunIrradiance(surfaceNormal * -1.f, sunVisibility)
                          + light.skyLight * (0.5f - 0.5f * surfaceNormal.y());
     auto seenThrough = varying(leafAndForm.xyz() * shadeAndLeaf.y()
-                               * mix(shadeAndLeaf.x(), constant(1.f), 0.4f));
+                                   * mix(shadeAndLeaf.x(), constant(1.f), 0.4f),
+                               insideTriangle);
 
     auto radiance = light.diffuse(albedo, surfaceNormal, sunVisibility)
                     + seenThrough * tintThroughLeaves * litFromBehind

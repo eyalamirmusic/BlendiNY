@@ -61,6 +61,9 @@ target_sources(blendiny-render PRIVATE
         SceneSurface.cpp
         SceneTarget.cpp
         ScreenDither.cpp
+        ScreenMesh.cpp
+        ScreenRenderer.cpp
+        ScreenShader.cpp
         ShadowCaster.cpp
         ShadowUniforms.cpp
         ShapeSurfaces.cpp

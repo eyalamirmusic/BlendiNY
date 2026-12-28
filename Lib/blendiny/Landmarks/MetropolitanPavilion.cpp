@@ -2,9 +2,6 @@
 
 #include "TierStack.h"
 
-#include <eacp/Core/Maths/Constants.h>
-
-#include <cmath>
 #include <utility>
 
 namespace blendiny::Landmarks::Metropolitan
@@ -18,37 +15,13 @@ constexpr auto wallBehindArches = 83.53f;
 constexpr auto archSpacing = 17.8f;
 constexpr auto archFoot = 3.5f;
 
-// Up one side of an arch, round its head and down the other.
-Solid mouldingAround(float radius,
-                     float width,
-                     float proud,
-                     Shapes::SrgbColour colour)
+Solid archMoulding(float radius, float width, float proud, Shapes::SrgbColour colour)
 {
-    constexpr auto numSteps = 20;
     constexpr auto springing = 13.87f;
-    constexpr auto inTheWall = -0.1f;
 
-    auto sweep = Sweep {.section = {{0.f, inTheWall, {}},
-                                    {0.f, proud, {}},
-                                    {width, proud, {}},
-                                    {width, inTheWall, {}}}};
-
-    auto addStation = [&](float degrees, float height)
-    {
-        auto turn = eacp::Maths::radians(degrees);
-        auto away = eacp::Maths::Vec3 {std::cos(turn), std::sin(turn), 0.f};
-        auto middle = eacp::Maths::Vec3 {0.f, height, pavilionFront};
-        sweep.path.add({middle + away * radius, away, {0.f, 0.f, 1.f}});
-    };
-
-    addStation(180.f, archFoot);
-
-    for (auto step = 0; step <= numSteps; ++step)
-        addStation(180.f - 180.f * (float) step / (float) numSteps, springing);
-
-    addStation(0.f, archFoot);
-
-    return {.shape = std::move(sweep), .colour = colour};
+    return {.shape = mouldingAround(
+                {archFoot, springing, radius, width, pavilionFront, proud}),
+            .colour = colour};
 }
 
 void addArchOpening(eacp::Vector<Solid>& solids)
@@ -79,9 +52,9 @@ void addArchOpening(eacp::Vector<Solid>& solids)
     solids.add({.shape = archedPanel(
                     {0.f, 12.59f, 7.84f, 4.61f, wallBehindArches, 0.14f, {}, 20}),
                 .colour = glass});
-    solids.add(mouldingAround(4.52f, 0.28f, 0.29f, pale));
-    solids.add(mouldingAround(4.81f, 0.63f, 0.19f, stone));
-    solids.add(mouldingAround(5.76f, 0.34f, 0.36f, pale));
+    solids.add(archMoulding(4.52f, 0.28f, 0.29f, pale));
+    solids.add(archMoulding(4.81f, 0.63f, 0.19f, stone));
+    solids.add(archMoulding(5.76f, 0.34f, 0.36f, pale));
 
     addBlocks(solids,
               {{{0.f, 20.09f, 84.97f}, {1.09f, 1.18f, 0.82f}, pale},
@@ -155,7 +128,7 @@ void addColumnPairs(Landmark& landmark)
     for (auto pair: {-1.5f, -0.5f, 0.5f, 1.5f})
     {
         auto x = pair * archSpacing;
-        pairs.places.add({{x, 0.f}});
+        pairs.places.add({.centre = {x, 0.f}});
         columns.places.add({{{x - 2.64f, 86.17f}}, {{x + 2.64f, 86.17f}}});
     }
 

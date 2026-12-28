@@ -25,6 +25,7 @@
 
 #include <eacp/Core/Threads/ThreadPool.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <exception>
@@ -71,6 +72,8 @@ constexpr auto seaHeight = -0.42f;
 constexpr auto seaReach = 200'000.f;
 
 constexpr auto up = Vec3 {0.f, 1.f, 0.f};
+
+constexpr auto tilesPerBatch = 128;
 
 Render::BuildingRecord recordOf(const Shapes::BuildingLook& look,
                                 Shapes::SrgbColour wallColour)
@@ -142,14 +145,46 @@ void append(Mesh& mesh, const Shapes::RoofDetailMesh& details)
     appendIndices(mesh, firstVertex, details.indices);
 }
 
+Render::ScreenMesh screenMeshOf(const eacp::Vector<Shapes::ScreenPanel>& panels)
+{
+    static_assert((int) Shapes::ScreenPattern::blocks
+                      == (int) Render::ScreenPattern::Blocks
+                  && (int) Shapes::ScreenPattern::stripes
+                         == (int) Render::ScreenPattern::Stripes
+                  && (int) Shapes::ScreenPattern::ticker
+                         == (int) Render::ScreenPattern::Ticker);
+
+    auto mesh = Render::ScreenMesh {};
+
+    for (auto& [picture, width, height, foot]: panels)
+    {
+        auto [x, y, z] = foot.front();
+        auto look = Render::ScreenLook {
+            .pattern = (Render::ScreenPattern) picture.pattern,
+            .seed = (std::uint8_t) std::lround(x * 7.f + y * 5.f + z * 13.f)};
+
+        for (auto index = std::size_t {0}; index < look.colours.size(); ++index)
+        {
+            auto [red, green, blue] = picture.colours[index];
+            look.colours[index] = Color::fromRGBA8(red, green, blue);
+        }
+
+        mesh.addPanel(look, {width, height}, std::span {foot});
+    }
+
+    return mesh;
+}
+
 struct TileBuildings
 {
     TileBuildings(const World::Terrain& terrainToUse,
                   const World::RoofColours& surveyToUse,
-                  const World::WaterTankSurvey& tankSurveyToUse)
+                  const World::WaterTankSurvey& tankSurveyToUse,
+                  Landmarks::LandmarkFinder landmarkFinder)
         : terrain(terrainToUse)
         , survey(surveyToUse)
         , tankSurvey(tankSurveyToUse)
+        , landmarkWith(landmarkFinder)
     {
     }
 
@@ -157,15 +192,20 @@ struct TileBuildings
              const Shapes::BuildingLook& look,
              const eacp::Vector<Shapes::Frontage>& edgeFrontages)
     {
-        auto* landmark = Landmarks::findLandmark(building.bin);
+        auto* landmark = landmarkWith(building.bin);
+        auto isFirst = landmark && building.bin == landmark->bins.front();
+        auto isKept = landmark && landmark->keepsBuilding;
 
-        if (landmark && !(landmark->tiers.empty() && landmark->solids.empty()))
+        if (landmark && landmark->replacesBuilding())
         {
-            if (building.bin == landmark->bins.front())
+            if (isFirst)
                 addTiers(*landmark, look);
 
             return;
         }
+
+        if (isKept && isFirst)
+            Landmarks::addSolids(landmarkSolids, *landmark, terrain);
 
         auto prisms = Shapes::prismsOf(building, terrain);
         auto source =
@@ -185,7 +225,7 @@ struct TileBuildings
         if (hasStonePiers(building.bin))
             addWallStone(prisms);
 
-        if (!landmark)
+        if (!landmark || isKept)
             roofed.add({.bin = building.bin,
                         .height = building.height,
                         .type = look.type,
@@ -286,6 +326,7 @@ struct TileBuildings
     const World::Terrain& terrain;
     const World::RoofColours& survey;
     const World::WaterTankSurvey& tankSurvey;
+    Landmarks::LandmarkFinder landmarkWith;
 
     Shapes::BuildingMesh shapes;
     eacp::Vector<Shapes::RoofedBuilding> roofed;
@@ -424,7 +465,7 @@ eacp::Vector<const World::Tile*> neighboursOf(World::TileKey key,
     return neighbours;
 }
 
-eacp::Vector<BuiltTile> builtTilesOf(const World::CityPlan& plan)
+void buildTiles(const World::CityPlan& plan, const TakeTile& takeTile)
 {
     auto archive = World::TileArchive::embedded();
     auto terrain = World::Terrain::embedded();
@@ -474,11 +515,22 @@ eacp::Vector<BuiltTile> builtTilesOf(const World::CityPlan& plan)
 
     forEachOnThreadPool(built.size(), paintOne);
 
-    auto buildOne = [&](int index)
-    { built[index].meshes = meshesOf(std::move(tiles[index]), terrain, colours); };
+    for (auto first = 0; first < built.size(); first += tilesPerBatch)
+    {
+        auto count = std::min(tilesPerBatch, built.size() - first);
 
-    forEachOnThreadPool(built.size(), buildOne);
-    return built;
+        auto buildOne = [&](int offset)
+        {
+            auto index = first + offset;
+            built[index].meshes =
+                meshesOf(std::move(tiles[index]), terrain, colours);
+        };
+
+        forEachOnThreadPool(count, buildOne);
+
+        for (auto index = first; index < first + count; ++index)
+            takeTile(std::move(built[index]));
+    }
 }
 
 eacp::Vector<Mesh> embeddedFarLand()
@@ -558,7 +610,8 @@ BuildingColours BuildingColours::embedded()
 
 TileMeshes meshesOf(CityTile tile,
                     const World::Terrain& terrain,
-                    const BuildingColours& colours)
+                    const BuildingColours& colours,
+                    Landmarks::LandmarkFinder landmarkWith)
 {
     moveSohoGroundIntoArchived(tile);
     Landmarks::correctSizes(tile.archived.buildings);
@@ -566,7 +619,8 @@ TileMeshes meshesOf(CityTile tile,
 
     auto ground = Shapes::groundMeshOf(tile.archived, terrain);
     auto strips = Shapes::kerbStripsOf(ground, tile.archived, terrain);
-    auto buildings = TileBuildings {terrain, colours.roofs, colours.waterTanks};
+    auto buildings =
+        TileBuildings {terrain, colours.roofs, colours.waterTanks, landmarkWith};
 
     for (auto& building: tile.archived.buildings)
         buildings.add(building,
@@ -609,7 +663,8 @@ TileMeshes meshesOf(CityTile tile,
             buildings.wallMesh(),
             Shapes::treeInstancesOf(tile.archived, terrain),
             buildings.roofDetails(),
-            std::move(ponds)};
+            std::move(ponds),
+            screenMeshOf(solids.screens)};
 }
 
 Mesh coastalLandOf(const eacp::Vector<World::Ring>& shoreline)
@@ -659,13 +714,23 @@ Mesh seaAround(const eacp::Vector<World::Ring>& shoreline)
 
 CityMeshes CityMeshes::embedded()
 {
+    auto tiles = eacp::Vector<BuiltTile> {};
+    auto city = embedded([&](BuiltTile tile) { tiles.add(std::move(tile)); });
+    city.tiles = std::move(tiles);
+    return city;
+}
+
+CityMeshes CityMeshes::embedded(const TakeTile& takeTile)
+{
     // First, so that the tiles reuse the memory it needs only while building.
     auto farLand = embeddedFarLand();
     auto plan = World::CityPlan::embedded();
     auto terrain = World::Terrain::embedded();
     auto bridges = Bridges::allBridges(terrain);
 
-    return {builtTilesOf(plan),
+    buildTiles(plan, takeTile);
+
+    return {{},
             coastalLandOf(plan.shoreline),
             seaAround(plan.shoreline),
             std::move(farLand),

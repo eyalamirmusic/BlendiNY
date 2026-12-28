@@ -76,8 +76,8 @@ struct SteppedOutline
 
     World::PointXZ centre;
     float side = 1.f;
-    World::Ring outline;
-    eacp::Vector<Face> faces;
+    World::Ring outline {};
+    eacp::Vector<Face> faces {};
 };
 } // namespace
 

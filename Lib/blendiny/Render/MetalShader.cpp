@@ -85,7 +85,7 @@ void MetalShader::define()
     auto surfaceNormal = normalize(varying(worldNormal.xyz()));
     auto viewDepth = varying(clipPosition.w());
     auto place = varying(world.xyz());
-    auto albedo = varying(linearFromSrgb(colour.xyz()));
+    auto albedo = varying(linearFromSrgb(colour.xyz()), insideTriangle);
     auto sunVisibility =
         shadow.sunVisibility(*this, place, surfaceNormal, light.towardsSun);
     auto radiance = radianceOf(albedo, surfaceNormal, place, sunVisibility);

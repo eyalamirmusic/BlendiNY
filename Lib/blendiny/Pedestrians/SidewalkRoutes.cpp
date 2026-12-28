@@ -2,7 +2,7 @@
 
 #include "Decimetres.h"
 #include "PersonShape.h"
-#include "RoutesAtBridges.h"
+#include "RoutesRoundObstacles.h"
 #include "SohoLoops.h"
 #include "WalkerMotion.h"
 
@@ -59,9 +59,10 @@ SidewalkRoutes::SidewalkRoutes(const eacp::Vector<World::Tile>& tiles,
 }
 
 void SidewalkRoutes::keepOff(const eacp::Vector<Bridges::Bridge>& bridges,
+                             const eacp::Vector<World::Ring>& walls,
                              const Movement::CollisionWorld& world)
 {
-    keepOffBridges(routes, bridges, world);
+    keepOffObstacles(routes, bridges, walls, world);
 }
 
 std::optional<RouteIndex> SidewalkRoutes::find(int id) const

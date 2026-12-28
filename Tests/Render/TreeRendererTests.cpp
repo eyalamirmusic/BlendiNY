@@ -39,6 +39,43 @@ TreeForm boxForm(const Vec3& centre = {}, float halfSize = 1.f)
     return {templateOf(box, true), templateOf(box, false)};
 }
 
+struct FlatPart
+{
+    bool isLeaf;
+    Vec3 normal;
+};
+
+// flatLandToTheNorth() as part of a tree. Its cards are leaves without gaps.
+TreeForm flatForm(TreeLeaves leaves,
+                  const FlatPart& part,
+                  float nearShade,
+                  float farShade)
+{
+    constexpr auto allCovered = std::uint8_t {255};
+    constexpr auto plainTone = std::uint8_t {128};
+
+    const auto land =
+        flatLandToTheNorth({nearShade, 0.f, 0.f}, {farShade, 0.f, 0.f});
+    auto flat = TreeTemplate {};
+
+    for (const auto& vertex: land.vertices)
+        flat.addVertex(vertex.position,
+                       part.normal,
+                       (float) vertex.colour.values[0] / 255.f,
+                       part.isLeaf);
+
+    flat.indices = land.indices;
+
+    if (leaves == TreeLeaves::Solid)
+        return {.nearTemplate = flat, .farTemplate = flat};
+
+    return {
+        .nearTemplate = flat,
+        .farTemplate = flat,
+        .closeTemplate = flat,
+        .leafImage = {.size = 1, .numLevels = 1, .bytes = {allCovered, plainTone}}};
+}
+
 TreeInstance treeAt(const Vec3& position, int form = 0)
 {
     constexpr auto greenThatKeepsItsHueInTheSun = 0.35f;
@@ -259,6 +296,49 @@ auto tTreeLight = test("TreeRenderer/anUnevenlyScaledTreeIsLitLikeTheSameMesh") 
                 check(!isUntouched(shown));
                 check(looksAlike(shown, mapOf(meshView).at(middle, middle)));
             }
+        });
+
+auto tTreeEdgeOn =
+    test("TreeRenderer/treesSeenEdgeOnKeepToTheShadesOfTheirCorners") = withSamples(
+        [](int samples)
+        {
+            constexpr auto pale = 1.f;
+            constexpr auto dark = 0.f;
+            constexpr auto grey = 0.3f;
+
+            auto tree = treeAt({});
+            tree.leafAndForm = eacp::GPU::SNorm16x4::from(1.f, 1.f, 1.f, 0.f);
+            tree.bark = eacp::GPU::UNorm8x4::fromFloats(grey, grey, grey, 0.f);
+
+            auto light = withoutAir(mattDaylight());
+            light.groundColour = {};
+
+            const auto bark = FlatPart {.isLeaf = false, .normal = upwards};
+            const auto litLeaf = FlatPart {.isLeaf = true, .normal = upwards};
+            const auto leafLitFromBehind =
+                FlatPart {.isLeaf = true, .normal = downwards};
+
+            for (auto leaves: {TreeLeaves::Solid, TreeLeaves::Cards})
+                for (const auto& part: {bark, litLeaf, leafLitFromBehind})
+                {
+                    auto palest =
+                        TreeView {samples, {flatForm(leaves, part, pale, pale)}};
+                    auto darkNear =
+                        TreeView {samples, {flatForm(leaves, part, dark, pale)}};
+                    auto darkFar =
+                        TreeView {samples, {flatForm(leaves, part, pale, dark)}};
+
+                    for (auto* each: {&palest, &darkNear, &darkFar})
+                    {
+                        each->trees.setLight(light);
+                        each->setTiles({{tree}});
+                    }
+
+                    checkNoneOutshines(palest, {&darkNear, &darkFar});
+
+                    const auto numClose = leaves == TreeLeaves::Cards ? 1 : 0;
+                    check(palest.trees.lastDrawn().closeTrees == numClose);
+                }
         });
 
 auto tTreeUnscaledNormals =

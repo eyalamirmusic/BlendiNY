@@ -1,4 +1,5 @@
 #include "ChryslerCrown.h"
+#include "SpireCore.h"
 
 #include <eacp/Core/Maths/Constants.h>
 
@@ -480,7 +481,7 @@ struct Builder
         }
     }
 
-    void addNeedle()
+    void addNeedle(eacp::Vector<ThinBar>& thinBars)
     {
         constexpr auto profile = std::array {Lathe::Ring {288.f, 1.66f},
                                              Lathe::Ring {292.1f, 1.44f},
@@ -490,6 +491,9 @@ struct Builder
                                              Lathe::Ring {318.9f, 0.04f}};
         constexpr auto numRibs = 8;
         constexpr auto numRibbed = (int) profile.size() - 1;
+        constexpr auto firstSlenderRing = 2;
+
+        addSpireCore(thinBars, std::span {profile}.subspan(firstSlenderRing), steel);
 
         auto needle = Lathe {{}, 20};
 
@@ -536,6 +540,6 @@ void addChryslerCrown(Landmark& landmark)
     builder.addDormerArches();
     builder.addDormerFronts();
     builder.addVaults();
-    builder.addNeedle();
+    builder.addNeedle(landmark.thinBars);
 }
 } // namespace blendiny::Landmarks

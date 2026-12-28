@@ -27,6 +27,7 @@ target_sources(blendiny-world PRIVATE
         SohoLanes.cpp
         SohoMarkings.cpp
         SohoSignals.cpp
+        SohoStalls.cpp
         StreetSegmentReader.cpp
         Surface.cpp
         Terrain.cpp

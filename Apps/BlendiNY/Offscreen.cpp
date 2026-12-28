@@ -19,6 +19,9 @@ void applyOptions(CityView& view, const Options& options)
     if (options.noLens)
         view.turnLensOff();
 
+    if (options.creditsScroll)
+        view.showCredits(*options.creditsScroll);
+
     view.setBounds({0.f, 0.f, (float) options.width, (float) options.height});
     view.resized();
 }

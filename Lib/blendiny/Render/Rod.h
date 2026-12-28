@@ -24,7 +24,7 @@ struct Rod
 
     // What it changes to between rodThicknessEaseStart and rodThicknessEaseEnd. As
     // thickness when empty; at 0 the rod disappears and casts no shadow.
-    std::optional<float> farThickness;
+    std::optional<float> farThickness {};
 
     // sRGB.
     Color colour = Color::white();

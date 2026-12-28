@@ -51,6 +51,12 @@ constexpr auto greenTaxiPaint = paintFromHex(0x86bc37);
 
 constexpr auto schoolBusPaints = paintsFromHex(0xffa304, 0xfaa908, 0xffb113);
 
+constexpr auto loadingParcelTruckPaints =
+    paintsFromHex(0x402d24, 0x26354c, 0xe9e6d9, 0xe2e4dd);
+
+constexpr auto loadingVehiclePaints = paintsFromHex(
+    0xe7e7e3, 0xe5e4de, 0xcccdc7, 0xeeeae1, 0xe4e3d8, 0xbabbbf, 0xf3f2ed, 0xeeeae9);
+
 constexpr auto numBodyVariants = 19;
 constexpr auto firstSchoolBusVariant = 16;
 
@@ -128,20 +134,6 @@ VehicleShell truckShell(int variant)
                                            : VehicleShell::SchoolBus;
 }
 
-VehicleShell privateShell(const Draws& draws)
-{
-    auto seed = draws.spin * 17.318;
-    auto fraction = seed - std::floor(seed);
-
-    if (draws.model == VehicleModel::LargeSuv && fraction < 0.246)
-        return VehicleShell::PeopleCarrier;
-
-    if (draws.model == VehicleModel::Saloon && fraction < 0.384)
-        return VehicleShell::HybridSaloon;
-
-    return (VehicleShell) draws.model;
-}
-
 VehicleShell shellOf(const Draws& draws)
 {
     if (draws.model == VehicleModel::Taxi)
@@ -150,7 +142,7 @@ VehicleShell shellOf(const Draws& draws)
     if (draws.model == VehicleModel::Truck)
         return truckShell(draws.bodyVariant());
 
-    return privateShell(draws);
+    return privateShell(draws.model, draws.spin);
 }
 
 double hireCarShare(VehicleModel model, VehicleMix mix)
@@ -255,10 +247,45 @@ VehiclePaint paintOf(const Draws& draws, VehicleMix mix, World::PointXZ position
 VehicleKind
     drawVehicleKind(LaneRandom& random, VehicleMix mix, World::PointXZ position)
 {
+    return drawVehicle(random, mix, position).kind;
+}
+
+VehicleDraw drawVehicle(LaneRandom& random, VehicleMix mix, World::PointXZ position)
+{
     auto draws = drawFor(random, mix);
 
-    return {.model = draws.model,
-            .shell = shellOf(draws),
-            .paint = paintOf(draws, mix, position)};
+    return {.kind = {.model = draws.model,
+                     .shell = shellOf(draws),
+                     .paint = paintOf(draws, mix, position)},
+            .spin = draws.spin};
+}
+
+VehicleShell privateShell(VehicleModel model, double spin)
+{
+    auto seed = spin * 17.318;
+    auto fraction = seed - std::floor(seed);
+
+    if (model == VehicleModel::LargeSuv && fraction < 0.246)
+        return VehicleShell::PeopleCarrier;
+
+    if (model == VehicleModel::Saloon && fraction < 0.384)
+        return VehicleShell::HybridSaloon;
+
+    return (VehicleShell) model;
+}
+
+VehicleKind drawDeliveryKind(LaneRandom& random, VehicleShell shell)
+{
+    auto draws = drawFor(random, VehicleMix::Parked);
+    auto seed = (std::size_t) (draws.spin * 223.4);
+    auto paint =
+        shell == VehicleShell::ParcelTruck
+            ? loadingParcelTruckPaints[seed % loadingParcelTruckPaints.size()]
+            : loadingVehiclePaints[seed % loadingVehiclePaints.size()];
+
+    return {.model =
+                shell == VehicleShell::Van ? VehicleModel::Van : VehicleModel::Truck,
+            .shell = shell,
+            .paint = paint};
 }
 } // namespace blendiny::Traffic

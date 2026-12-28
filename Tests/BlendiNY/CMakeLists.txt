@@ -9,17 +9,23 @@ nano_add_executable(BlendiNYTests
             CitySidestepsTests.cpp
             CitySoundTests.cpp
             CityTrafficTests.cpp
+            CreditsLayoutTests.cpp
+            CreditsScreenTests.cpp
+            DrivingAtLandmarksTests.cpp
             OptionsTests.cpp
             PlayerInTrafficTests.cpp
             PushedParkedCarsTests.cpp
             TightSpotsTests.cpp
             WalkersAtBridgesTests.cpp
+            WalkersAtLandmarksTests.cpp
             WalkersAtTheArchTests.cpp
             WalkersAtTheMuseumTests.cpp
             ${BLENDINY_APP_DIR}/CarBody.cpp
             ${BLENDINY_APP_DIR}/CityPeople.cpp
             ${BLENDINY_APP_DIR}/CitySound.cpp
             ${BLENDINY_APP_DIR}/CityTraffic.cpp
+            ${BLENDINY_APP_DIR}/CreditsLayout.cpp
+            ${BLENDINY_APP_DIR}/CreditsScreen.cpp
             ${BLENDINY_APP_DIR}/LoadedCity.cpp
             ${BLENDINY_APP_DIR}/MovedParkedCars.cpp
             ${BLENDINY_APP_DIR}/Options.cpp
@@ -28,12 +34,14 @@ nano_add_executable(BlendiNYTests
             ${BLENDINY_APP_DIR}/TrafficBodies.cpp
         TARGETS
             blendiny-city
+            blendiny-credits
             blendiny-pedestrians
             blendiny-shapes
             blendiny-sound-output
             blendiny-surroundings
             blendiny-traffic
-            blendiny-view)
+            blendiny-view
+            eacp-ui)
 
 target_include_directories(BlendiNYTests PRIVATE ${BLENDINY_APP_DIR})
 

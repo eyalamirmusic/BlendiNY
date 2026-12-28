@@ -13,17 +13,17 @@ namespace blendiny::Landmarks
 struct ThinBar
 {
     // As a beam's ends.
-    eacp::Maths::Vec3 from;
-    eacp::Maths::Vec3 to;
+    eacp::Maths::Vec3 from {};
+    eacp::Maths::Vec3 to {};
 
     // Metres: the diameter of a round bar, the side of a square one.
     float thickness = 0.1f;
 
     // In place of `thickness` from Render::rodThicknessEaseEnd on. At 0 the bar is
     // only drawn closer than that, which is right for small ones among larger ones.
-    std::optional<float> farThickness;
+    std::optional<float> farThickness {};
 
-    Shapes::SrgbColour colour;
+    Shapes::SrgbColour colour {};
 
     bool isRound = false;
 

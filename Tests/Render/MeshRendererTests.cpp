@@ -44,6 +44,7 @@ Image roofFromAbove(OffscreenView& view, float distance)
     view.renderer.add(boxAt({0.f, -halfSize, 0.f}, halfSize, halfReflecting));
     return view.imageLooking(downwards, {0.f, distance, 0.f}, north);
 }
+
 } // namespace
 
 auto tBoxAppears = test("MeshRenderer/aBoxAppearsWhereItIs") = onGpu(
@@ -124,6 +125,25 @@ auto tDistantDepth =
 
             check(isGreen(view.imageLooking(north).at(middle, middle)));
             check(isGreen(farFirst.imageLooking(north).at(middle, middle)));
+        });
+
+auto tEdgeOn = test("MeshRenderer/landSeenEdgeOnKeepsToTheColoursOfItsCorners") =
+    onGpu(
+        [](OffscreenView& view)
+        {
+            const auto dark = Color::fromRGB(0x303030);
+
+            auto palest = OffscreenView {view.scene.sampleCount()};
+            palest.renderer.add(flatLandToTheNorth(halfReflecting, halfReflecting));
+
+            auto darkFar = OffscreenView {view.scene.sampleCount()};
+            darkFar.renderer.add(flatLandToTheNorth(halfReflecting, dark));
+            view.renderer.add(flatLandToTheNorth(dark, halfReflecting));
+
+            for (auto* each: {&view, &darkFar, &palest})
+                each->renderer.setLight(withoutAir(mattDaylight()));
+
+            checkNoneOutshines(palest, {&view, &darkFar});
         });
 
 auto tInsideCulled = test("MeshRenderer/facesSeenFromInsideAreCulled") = onGpu(

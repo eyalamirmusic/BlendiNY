@@ -6,9 +6,19 @@
 
 namespace blendiny::GameData
 {
+namespace
+{
+constexpr auto category = "BlendiNYGameData";
+} // namespace
+
+bool contains(const std::string& name)
+{
+    return ResEmbed::get(name, category).isValid();
+}
+
 Bytes get(const std::string& name)
 {
-    auto resource = ResEmbed::get(name, "BlendiNYGameData");
+    auto resource = ResEmbed::get(name, category);
 
     if (!resource)
         throw std::runtime_error("no game data named '" + name

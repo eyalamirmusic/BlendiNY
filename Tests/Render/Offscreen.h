@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <initializer_list>
 #include <numbers>
 
 namespace RenderTests
@@ -136,5 +137,55 @@ inline bool shows(const Color& pixel, int rgb)
 {
     return eacp::Testing::isNearRgb8(
         pixel, rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 1);
+}
+
+// A triangle that lies flat, from one kilometre north of the origin to four.
+inline blendiny::Render::Mesh flatLandToTheNorth(const Color& nearColour,
+                                                 const Color& farColour)
+{
+    auto land = blendiny::Render::Mesh {};
+    const auto left = land.addVertex({-900.f, 0.f, -1000.f}, upwards, nearColour);
+    const auto right = land.addVertex({900.f, 0.f, -1000.f}, upwards, nearColour);
+    const auto tip = land.addVertex({0.f, 0.f, -4000.f}, upwards, farColour);
+
+    land.addTriangle(left, right, tip);
+    return land;
+}
+
+inline float brightestOf(const Image& image)
+{
+    auto brightest = 0.f;
+
+    for (auto y = 0; y < imageSize; ++y)
+        for (auto x = 0; x < imageSize; ++x)
+        {
+            const auto pixel = image.at(x, y);
+            brightest = std::max({brightest, pixel.r, pixel.g, pixel.b});
+        }
+
+    return brightest;
+}
+
+// Each view shows flatLandToTheNorth(): `palest` in the paler colour alone, and the
+// others from one colour to the other. Looks at them almost edge on.
+template <typename View>
+void checkNoneOutshines(View& palest, std::initializer_list<View*> blended)
+{
+    constexpr auto oneStep = 1.f / 255.f;
+    constexpr auto numHeights = 40;
+    auto numSeen = 0;
+
+    for (auto index = 1; index <= numHeights; ++index)
+    {
+        const auto eye = Vec3 {0.f, (float) index, 0.f};
+        const auto limit = brightestOf(palest.imageLooking(north, eye));
+        numSeen += limit > 0.f ? 1 : 0;
+
+        for (auto* each: blended)
+            nano::check(brightestOf(each->imageLooking(north, eye))
+                        <= limit + oneStep);
+    }
+
+    nano::check(numSeen > 0);
 }
 } // namespace RenderTests

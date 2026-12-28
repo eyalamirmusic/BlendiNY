@@ -7,8 +7,8 @@
 this repository.
 
 **Built binaries contain Blendi's data.** The build embeds these files, unchanged
-except for `data/city.json`, `city/style.base64` and `city/water-tanks.base36`, in
-the app and in the test executables:
+except for `data/city.json`, `city/style.base64`, `city/water-tanks.base36` and
+`parts/stride-curves.csv`, in the app and in the test executables:
 
 - `data/world.pak` and `data/world-index.json`: the game's packed world data.
 - `data/relief.bin`: ground heights, from New York City and State survey data.
@@ -71,8 +71,19 @@ the app and in the test executables:
   says how many water tanks each building has. The build extracts it without
   running the script. That file says it comes from the tank inspections that
   building owners report to the New York City Health Department.
+- `parts/stride-curves.csv`: how people's bodies move as they walk, from
+  [The 100STYLE Dataset](https://www.ianxmason.com/100style/) by Ian Mason, under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: Blendi took
+  the Neutral, Rushed and HandsInPockets forward walks and the Neutral forward run,
+  aligned and averaged their straight strides, and fitted four harmonics to each of
+  17 movements. This build extracts those numbers from `parts/walkers.js` without
+  running the script, and the app blends the first two walks with a computed one.
 - `LICENSE`, `NOTICES.md` and `ASSET_NOTICES.json`: Blendi's licence and notices,
-  so that they travel with the data. The app does not show them yet.
+  so that they travel with the data. F1 in the app shows the first two whole, and the
+  authors and titles that the third names for the embedded files.
+
+A source added here also belongs in `Lib/blendiny/Credits/Credits.cpp`, which that
+page is made from.
 
 Blendi's original code, documentation and project-owned art are under the MIT
 License, Copyright (c) 2026 Blendi. Copies and substantial portions, including
@@ -94,12 +105,16 @@ Code ported from it is under that licence and notice:
   `BrooklynTowers.cpp`, from `districts/brooklyn.js` and `brooklynApproach.js`.
 - `Lib/blendiny/Bridges/BrooklynCables.cpp`, `BrooklynLamps.cpp`, `BrooklynRails.cpp`
   and `BrooklynTrusses.cpp`, from `districts/brooklyn.js`.
+- `Lib/blendiny/Bridges/BrooklynPlaza.cpp`, `BrooklynRampLines.cpp` and
+  `BrooklynRamps.cpp`, and `Lib/blendiny/Landmarks/CityHallKiosks.cpp`, from
+  `districts/brooklynApproach.js`.
 - `Lib/blendiny/City/FarLandMeshes.cpp`, `Lib/blendiny/Shapes/FarBuildings.cpp` and
   `Lib/blendiny/World/FarLand.cpp`, from `city/horizon.js`.
-- `Lib/blendiny/City/ParkedCars.cpp`, from `city/traffic.js`.
+- `Lib/blendiny/City/ParkedCars.cpp` and `ParkedLooks.cpp`, from `city/traffic.js`.
 - `Lib/blendiny/City/Ponds.cpp`, whose shares of tannin are from `city/ponds.js`.
 - `Lib/blendiny/City/SportsGrounds.cpp`, and the basketball hoop and playground
   equipment in `Lib/blendiny/Render/StreetObjectShapes.cpp`, from `city/amenities.js`.
+  The park benches' colours are from `city/benches.js`.
 - `Lib/blendiny/City/StonePiers.cpp`, from `districts/rockefeller.js`.
 - `Lib/blendiny/Landmarks/BoxTowers.cpp`, whose sizes are from
   `districts/billionaires.js`, `fortySecond.js`, `hudson.js` and `wallSouth.js`.
@@ -115,15 +130,45 @@ Code ported from it is under that licence and notice:
   `districts/flatiron.js`.
 - `Lib/blendiny/Landmarks/FortWood.cpp`, `HuntPedestal.cpp` and `HuntPedestal.h`,
   from `districts/liberty.js`.
-- `Lib/blendiny/Landmarks/GrandCentral.h`, `GrandCentral.cpp` and
-  `GrandCentralFronts.cpp`, from `districts/central.js`.
+- `Lib/blendiny/Landmarks/GrandCentral.h`, `GrandCentral.cpp`,
+  `GrandCentralClock.cpp`, `GrandCentralFronts.cpp`, `GrandCentralRoof.cpp` and
+  `GrandCentralViaduct.cpp`, from `districts/central.js`.
+- `Lib/blendiny/Landmarks/Guggenheim.h`, `Guggenheim.cpp`,
+  `GuggenheimLoggia.cpp` and `GuggenheimRotundas.cpp`, from
+  `districts/guggenheim.js`.
+- `Lib/blendiny/Landmarks/LibertyFigure.h`, `LibertyCrown.cpp`, `LibertyHead.cpp`,
+  `LibertyRobe.cpp`, `LibertySculpt.cpp`, `LibertySculpt.h`, `LibertyTablet.cpp` and
+  `LibertyTorch.cpp`, from `districts/liberty.js`.
 - `Lib/blendiny/Landmarks/Metropolitan.h`, `Metropolitan.cpp`,
   `MetropolitanPavilion.cpp`, `MetropolitanPlaza.cpp` and
   `MetropolitanWings.cpp`, from `districts/met.js`.
+- `Lib/blendiny/Landmarks/MetropolitanRear.cpp`, from `districts/met.js`, and
+  `MetropolitanDendur.cpp`, from `districts/metDendur.js`.
 - `Lib/blendiny/Landmarks/MadisonSquareGarden.cpp`, `MadisonSquareGardenWings.cpp`,
   `Farley.cpp`, `PennTwo.cpp` and `PennSite.h`, from `districts/penn.js`.
+- `Lib/blendiny/Landmarks/NaturalHistory.h`, `NaturalHistory.cpp`,
+  `NaturalHistoryForecourt.cpp`, `NaturalHistoryGilder.cpp`,
+  `NaturalHistoryMemorial.cpp`, `NaturalHistoryParkWings.cpp`,
+  `NaturalHistoryPorch.cpp`, `NaturalHistoryRose.cpp` and
+  `NaturalHistorySouth.cpp`, from `districts/amnh.js`.
+- `Lib/blendiny/Landmarks/OneTimesSquare.cpp`, `TwoTimesSquare.cpp` and
+  `TicketBooth.cpp`, whose sizes are from `districts/times.js` and `duffy.js`.
+- `Lib/blendiny/Landmarks/ParamountClock.cpp`, `TimesSquareEast.cpp` and
+  `TimesSquareWest.cpp`, whose sizes are from `districts/times.js`, `duffy.js`
+  and `duffyMarquis.js`.
 - `Lib/blendiny/Landmarks/OneWorldTrade.cpp` and `OneWorldTradeMast.cpp`, from
   `districts/oneworld.js`.
+- `Lib/blendiny/Landmarks/PublicLibrary.h`, `PublicLibrary.cpp`,
+  `PublicLibraryPortico.cpp`, `PublicLibraryRoof.cpp` and
+  `PublicLibraryWings.cpp`, from `districts/library.js`.
+- `Lib/blendiny/Landmarks/PublicLibraryLions.cpp`, `LionBody.cpp`,
+  `LionCarving.h`, `LionCarving.cpp`, `LionHead.cpp` and `LionMane.cpp`, from
+  `districts/librarySculpture.js`.
+- `Lib/blendiny/Landmarks/RadioCity.cpp` and `SignLetters.cpp`, from
+  `districts/rockefeller.js`.
+- `Lib/blendiny/Landmarks/RockefellerGardens.h`, `RockefellerGardens.cpp`,
+  `RockefellerFlags.cpp`, `Prometheus.cpp`, `PrometheusFigure.cpp`, `GoldCasting.h`
+  and `GoldCasting.cpp`, from `districts/rockefeller.js`.
 - `Lib/blendiny/Landmarks/SetbackTowers.cpp`, from `districts/billionaires.js`,
   `hudson.js`, `skylineTerraces.js`, `skylineTowers.js` and `wallSouth.js`.
 - `Lib/blendiny/Landmarks/WashingtonArch.cpp`, from `districts/washington.js`.
@@ -145,7 +190,8 @@ Code ported from it is under that licence and notice:
 - `Lib/blendiny/Pedestrians/PersonHash.cpp`, `SidewalkRoute.cpp` and
   `WalkerMotion.cpp`, from `city/walkers.js`.
 - `Lib/blendiny/Pedestrians/PersonPose.cpp`, `PersonShape.cpp`,
-  `PersonSkeleton.cpp` and `Wardrobe.cpp`, from `parts/walkers.js`.
+  `PersonSkeleton.cpp`, `RecordedStride.cpp` and `Wardrobe.cpp`, from
+  `parts/walkers.js`.
 - `Lib/blendiny/Pedestrians/PushedPeople.cpp`, from `city/roadActors.js`.
 - `Lib/blendiny/Pedestrians/SohoLoops.cpp`, from `parts/walkers.js` and
   `city/walkers.js`.
@@ -217,7 +263,15 @@ Code ported from it is under that licence and notice:
 - `Lib/blendiny/World/SohoMarkings.cpp`, from `crossing.js` and
   `districts/sohoStreet.js`.
 - `Lib/blendiny/World/SohoSignals.cpp`, from `districts/sohoStreet.js`.
+- `Lib/blendiny/World/SohoStalls.cpp`, from `districts/sohoTraffic.js`, with the
+  positions of its parked cars.
 - `Lib/blendiny/World/Tree.cpp`, whose species groups are from `city/trees.js`.
+
+The noise in `Lib/blendiny/City/FarLandMeshes.cpp`, `Lib/blendiny/Render/Glass.cpp` and
+`Lib/blendiny/Render/ScreenShader.cpp` is a variation of
+[Hash without Sine](https://www.shadertoy.com/view/4djSRW), Copyright (c) 2014 David
+Hoskins, under the MIT License. Its notice is in
+`Lib/blendiny/Credits/NoiseNotice.cpp`.
 
 The MIT License does not cover everything in that repository. It also has
 third-party data, art and code under their own terms, among them:

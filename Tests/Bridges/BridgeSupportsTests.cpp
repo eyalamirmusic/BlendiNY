@@ -1,5 +1,6 @@
 #include "Common.h"
 
+#include <blendiny/Bridges/Brooklyn.h>
 #include <blendiny/City/SolidPosts.h>
 #include <blendiny/Movement/CollisionWorld.h>
 #include <blendiny/Traffic/RoadGraph.h>
@@ -27,11 +28,27 @@ const eacp::Vector<World::Tile>& cityTiles()
 // 0 inside.
 float distanceTo(const Footprint& footprint, BridgePlace place)
 {
-    auto along =
-        std::abs(place.station - footprint.station) - footprint.length * 0.5f;
-    auto across = std::abs(place.offset - footprint.offset) - footprint.width * 0.5f;
+    auto ahead = place.station - footprint.station;
+    auto aside = place.offset - footprint.offset;
+    auto cosine = std::cos(footprint.heading);
+    auto sine = std::sin(footprint.heading);
+    auto along = std::abs(ahead * cosine + aside * sine) - footprint.length * 0.5f;
+    auto across = std::abs(aside * cosine - ahead * sine) - footprint.width * 0.5f;
 
     return std::hypot(std::max(along, 0.f), std::max(across, 0.f));
+}
+
+// Not under a ramp or on a plaza.
+bool isUnderTheRoad(const Bridge& bridge, const Footprint& footprint)
+{
+    if (footprint.station < bridge.road.start())
+        return false;
+
+    if (bridge.name != "Brooklyn Bridge")
+        return true;
+
+    auto [left, right] = Bridges::brooklynRoadEdgesAt(footprint.station);
+    return footprint.offset > left && footprint.offset < right;
 }
 
 template <typename Visit>
@@ -99,15 +116,19 @@ auto tColumns = test("BridgeSupports/theColumnsReachFromTheGroundToTheDeck") = [
     auto numColumns = 0;
 
     for (auto& bridge: bridges())
-        for (auto& [station, offset, length, width, top]: bridge.footprints)
+        for (auto& footprint: bridge.footprints)
         {
+            if (!isUnderTheRoad(bridge, footprint))
+                continue;
+
+            auto [station, offset, length, width, top, heading] = footprint;
             auto ground = manhattan().heightAt(bridge.worldAt(offset, station));
             auto toDeck = bridge.road.heightAt(station) - top;
             auto carriesATower =
                 station == bridge.ends.nearTower || station == bridge.ends.farTower;
 
             check(top > ground);
-            check(toDeck > 0.f && (toDeck < 2.5f || carriesATower));
+            check(toDeck >= 0.f && (toDeck < 2.5f || carriesATower));
             numColumns += station < bridge.ends.nearAnchorage && width < 2.f;
         }
 
@@ -123,21 +144,29 @@ auto tSolid = test("BridgeSupports/nobodyGetsThroughAColumn") = []
     for (auto& bridge: bridges())
         for (auto& footprint: bridge.footprints)
         {
-            auto half = footprint.width * 0.5f;
+            constexpr auto outside = 0.3f;
             auto numGaps = 0;
 
-            for (auto share = -1.f; share <= 1.f; share += 0.02f)
+            for (auto share = -0.5f; share <= 0.5f; share += 0.01f)
             {
-                auto offset = footprint.offset + share * half;
-                auto [x, z] = bridge.worldAt(offset, footprint.station);
+                auto [offset, station] = footprint.placeAt(0.f, share);
+                auto [x, z] = bridge.worldAt(offset, station);
                 numGaps +=
                     !posts.isWithin({x, z}, Movement::CollisionWorld::postClearance);
             }
 
-            auto [x, z] =
-                bridge.worldAt(footprint.offset + half + 0.3f, footprint.station);
+            auto [offset, station] =
+                footprint.placeAt(0.f, 0.5f + outside / footprint.width);
+            auto [x, z] = bridge.worldAt(offset, station);
+            auto isNearAnother = std::ranges::any_of(
+                bridge.footprints,
+                [&, place = BridgePlace {station, offset}](const Footprint& other)
+                { return distanceTo(other, place) < outside * 0.9f; });
+
             check(numGaps == 0);
-            check(!posts.isWithin({x, z}, Movement::CollisionWorld::postClearance));
+            check(
+                isNearAnother
+                || !posts.isWithin({x, z}, Movement::CollisionWorld::postClearance));
         }
 };
 } // namespace BridgeSupportsTests

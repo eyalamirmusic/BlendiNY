@@ -22,6 +22,15 @@ float nearestOf(const eacp::Vector<float>& stations, float wanted)
 }
 } // namespace
 
+BridgePoint Footprint::placeAt(float along, float across) const
+{
+    auto ahead = along * length;
+    auto aside = across * width;
+
+    return {offset + ahead * std::sin(heading) + aside * std::cos(heading),
+            station + ahead * std::cos(heading) - aside * std::sin(heading)};
+}
+
 Vec3 Bridge::at(float offset, float height, float station) const
 {
     return {offset, height, middle - station};

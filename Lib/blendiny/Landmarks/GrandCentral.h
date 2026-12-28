@@ -15,6 +15,8 @@ inline constexpr auto zinc = Shapes::SrgbColour {0x70, 0x6e, 0x62};
 inline constexpr auto iron = Shapes::SrgbColour {0x3c, 0x39, 0x34};
 inline constexpr auto glass = Shapes::SrgbColour {0x30, 0x40, 0x4a};
 
+inline constexpr auto copper = Shapes::SrgbColour {0x78, 0x95, 0x88};
+
 // The hall, behind the front block on 42nd Street.
 inline constexpr auto hallBack = -43.49f;
 inline constexpr auto hallFront = 23.4f;
@@ -39,6 +41,30 @@ void addFronts(Landmark& landmark);
 
 // The shops at street level, and the open hall under the middle of the terrace.
 void addStreetLevel(Landmark& landmark);
+
+// The copper roofs of the hall and of the front block.
+void addRoof(Landmark& landmark);
+
+// The clock over the middle of the front, with Mercury, Hercules and Minerva.
+void addClock(Landmark& landmark);
+
+// The raised road: over the terrace, across 42nd Street and the café, and down to
+// Park Avenue. Nothing drives on it.
+void addViaduct(Landmark& landmark);
+
+struct Moulding
+{
+    // Metres outside the arch.
+    float width = 0.f;
+
+    // As a slab's.
+    float back = 0.f;
+    float front = 0.f;
+
+    int steps = 24;
+};
+
+Sweep mouldingAround(const Arch& arch, const Moulding& moulding);
 
 // A dark opening with bars, whose middle is on the wall. Its size is across and up.
 void addBarredWindow(eacp::Vector<Solid>& solids,

@@ -11,7 +11,10 @@ target_sources(blendiny-bridges PRIVATE
         BrooklynCables.cpp
         BrooklynDecks.cpp
         BrooklynLamps.cpp
+        BrooklynPlaza.cpp
         BrooklynRails.cpp
+        BrooklynRampLines.cpp
+        BrooklynRamps.cpp
         BrooklynSupports.cpp
         BrooklynTowers.cpp
         BrooklynTrusses.cpp

@@ -48,7 +48,7 @@ struct WalkerPose
 
 struct PosedWalker
 {
-    RouteWalker walker;
+    RouteWalker walker {};
     WalkerPose pose;
 };
 
@@ -65,8 +65,9 @@ public:
                    const World::Soho& soho,
                    const Movement::Footprints& footprints);
 
-    // As keepOffBridges(). Call it before sharing the routes.
+    // As keepOffObstacles(). Call it before sharing the routes.
     void keepOff(const eacp::Vector<Bridges::Bridge>& bridges,
+                 const eacp::Vector<World::Ring>& walls,
                  const Movement::CollisionWorld& world);
 
     // In the order of their ids.

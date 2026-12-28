@@ -49,11 +49,14 @@ void LensShader::define()
     auto nearby = lightNear(scene, pixel, surface.imageSize);
     auto position = surface.positionAt(pixel);
     auto facing = surface.facingAt(pixel, position);
-    auto radiance = radianceFromScene(load(scene, toInt(pixel), 0).xyz());
+    auto stored = load(scene, toInt(pixel), 0);
+    auto drawn = radianceFromScene(stored.xyz());
+    auto shinesByItself = stored.w() < 0.5f;
 
     // Effects on the light of a surface change `radiance` here, before the response.
-    radiance = contact.fallOn(*this, radiance, surface, pixel, position, facing);
+    auto radiance = contact.fallOn(*this, drawn, surface, pixel, position, facing);
     radiance = sky.exposed(*this, radiance, position, facing);
+    radiance = select(shinesByItself, drawn, radiance);
 
     auto graded = response.respondTo(radiance, nearby, position, facing);
     auto shown = toneMapped(*this, graded * vignetteAt(pixel, surface.imageSize));

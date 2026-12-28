@@ -70,6 +70,10 @@ struct Building
     eacp::Vector<int> edgeStreets;
 
     std::optional<eacp::Vector<RoofSection>> roofSurvey;
+
+    // Whether it stands on whatever road it covers. Other buildings have the road
+    // pass under them.
+    bool blocksRoads = false;
 };
 
 struct GroundLayer

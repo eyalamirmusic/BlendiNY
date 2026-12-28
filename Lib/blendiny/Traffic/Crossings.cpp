@@ -190,14 +190,19 @@ Span spanTooClose(const Piece& piece, const Piece& other)
 bool areLinked(const eacp::Vector<Road>& roads, RoadIndex a, RoadIndex b)
 {
     auto leadsTo = [&](RoadIndex from, RoadIndex to)
-    { return roads[from].successor == to && !roads[from].joinsSuccessor; };
+    {
+        auto next = roads[from].successor;
+        return next && !roads[from].joinsSuccessor
+               && (*next == to || roads[*next].twin == to
+                   || roads[*next].startsBeside == to);
+    };
 
     // Vehicles look for a gap where roads merge.
     auto mergeTargetOf = [&](RoadIndex road)
     { return roads[road].mergeStart ? *roads[road].successor : road; };
 
-    return a == b || leadsTo(a, b) || leadsTo(b, a)
-           || mergeTargetOf(a) == mergeTargetOf(b);
+    return a == b || leadsTo(a, b) || leadsTo(b, a) || roads[a].twin == b
+           || roads[a].startsBeside == b || mergeTargetOf(a) == mergeTargetOf(b);
 }
 
 void addMeeting(Meetings& meetings, const Piece& a, const Piece& b)

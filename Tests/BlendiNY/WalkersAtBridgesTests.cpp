@@ -3,7 +3,6 @@
 #include <CityPeople.h>
 
 #include <blendiny/Bridges/Bridges.h>
-#include <blendiny/World/TileArchive.h>
 
 #include <eacp/Core/Utils/Logging.h>
 
@@ -21,11 +20,8 @@ namespace WalkersAtBridgesTests
 using namespace blendiny;
 using Bridges::Bridge;
 using eacp::LOG;
-using Pedestrians::SidewalkRoute;
 using Pedestrians::SidewalkRoutes;
 using World::PointXZ;
-
-using Ids = eacp::Vector<int>;
 
 constexpr auto bodyRadius = 0.2f;
 constexpr auto personHeight = 2.f;
@@ -36,14 +32,16 @@ const eacp::Vector<Bridge>& bridges()
     return all;
 }
 
-// As the city's data has them.
-const SidewalkRoutes& untouched()
+// Without what else is in people's way.
+const SidewalkRoutes& roundBridges()
 {
-    static const auto routes =
-        SidewalkRoutes {World::TileArchive::embedded().loadAll(),
-                        World::Soho::embedded(),
-                        city()->getWorld().getFootprints()};
-    return routes;
+    static const auto shared = []
+    {
+        auto routes = untouchedRoutes();
+        routes.keepOff(bridges(), {}, city()->getWorld());
+        return routes;
+    }();
+    return shared;
 }
 
 struct PlaceOnBridge
@@ -68,8 +66,12 @@ bool isInSupport(const Bridge& bridge, PlaceOnBridge place)
         bridge.footprints,
         [&](const Bridges::Footprint& footprint)
         {
-            auto along = std::abs(place.station - footprint.station);
-            auto across = std::abs(place.offset - footprint.offset);
+            auto ahead = place.station - footprint.station;
+            auto aside = place.offset - footprint.offset;
+            auto cosine = std::cos(footprint.heading);
+            auto sine = std::sin(footprint.heading);
+            auto along = std::abs(ahead * cosine + aside * sine);
+            auto across = std::abs(aside * cosine - ahead * sine);
             return along < footprint.length * 0.5f + bodyRadius
                    && across < footprint.width * 0.5f + bodyRadius;
         });
@@ -92,15 +94,20 @@ bool isInLowDeck(const Bridge& bridge, PlaceOnBridge place, PointXZ point)
             {
                 auto& from = deck->path[index - 1];
                 auto& to = deck->path[index];
-                auto share = (z - from.at.z) / (to.at.z - from.at.z);
+                auto alongX = to.at.x - from.at.x;
+                auto alongZ = to.at.z - from.at.z;
+                auto length = std::hypot(alongX, alongZ);
+                auto x = place.offset - from.at.x;
+                auto fromZ = z - from.at.z;
+                auto share = (x * alongX + fromZ * alongZ) / (length * length);
 
                 if (!(share >= 0.f && share <= 1.f))
                     continue;
 
-                auto offset = place.offset - std::lerp(from.at.x, to.at.x, share);
+                auto aside = (fromZ * alongX - x * alongZ) / length;
 
-                if (offset < std::lerp(from.left, to.left, share)
-                    || offset > std::lerp(from.right, to.right, share))
+                if (aside < std::lerp(from.left, to.left, share)
+                    || aside > std::lerp(from.right, to.right, share))
                     continue;
 
                 if (std::isnan(floor))
@@ -116,16 +123,23 @@ bool isInLowDeck(const Bridge& bridge, PlaceOnBridge place, PointXZ point)
     return false;
 }
 
+// Metres across it, with its ramps.
+float reachOf(const Bridge& bridge)
+{
+    constexpr auto withRamps = 110.f;
+    return bridge.name == "Brooklyn Bridge" ? withRamps : bridge.halfWidth * 2.f;
+}
+
 bool isInBridge(PointXZ point, const eacp::Vector<Bridge>& all)
 {
     return std::ranges::any_of(
         all,
         [&](const Bridge& bridge)
         {
-            constexpr auto beyondRoad = 50.f;
+            constexpr auto beyondRoad = 60.f;
             auto place = placeOn(bridge, point);
 
-            return std::abs(place.offset) < bridge.halfWidth * 2.f
+            return std::abs(place.offset) < reachOf(bridge)
                    && place.station > bridge.road.start() - beyondRoad
                    && place.station < bridge.road.end() + beyondRoad
                    && (isInSupport(bridge, place)
@@ -133,70 +147,10 @@ bool isInBridge(PointXZ point, const eacp::Vector<Bridge>& all)
         });
 }
 
-// Whether anyone does within one round of the route.
-bool walksThrough(const SidewalkRoutes& routes,
-                  int route,
-                  const eacp::Vector<Bridge>& all)
+RouteIds routesThrough(const SidewalkRoutes& routes, const eacp::Vector<Bridge>& all)
 {
-    constexpr auto secondsOfStep = 0.4;
-
-    for (auto walker = 0; walker < routes[route].numWalkers(); ++walker)
-    {
-        auto pace = routes[route].speeds[routes.identityOf({route, walker}).stream];
-        auto seconds = routes[route].streamLength() / pace;
-
-        for (auto time = 0.0; time < seconds; time += secondsOfStep)
-            if (auto pose = routes.poseAt({route, walker}, time))
-                if (isInBridge(pose->position, all))
-                    return true;
-    }
-
-    return false;
-}
-
-bool isSame(const SidewalkRoute& a, const SidewalkRoute& b)
-{
-    auto isSameLeg =
-        [](const Pedestrians::RouteLeg& x, const Pedestrians::RouteLeg& y)
-    {
-        return x.startDistance == y.startDistance && x.endDistance == y.endDistance
-               && x.start == y.start && x.direction == y.direction
-               && x.stretch == y.stretch;
-    };
-
-    return a.id == b.id && a.length == b.length && a.isLoop == b.isLoop
-           && a.isOneWay == b.isOneWay && a.seed == b.seed
-           && a.walkersPerStream == b.walkersPerStream && a.gap == b.gap
-           && a.speeds == b.speeds && a.lowest == b.lowest && a.highest == b.highest
-           && std::ranges::equal(a.legs, b.legs, isSameLeg);
-}
-
-struct Changes
-{
-    Ids removed;
-    Ids bent;
-};
-
-Changes changesTo(const SidewalkRoutes& routes)
-{
-    auto changes = Changes {};
-
-    for (auto& before: untouched().getRoutes())
-    {
-        auto index = routes.find(before.id);
-
-        if (!index)
-            changes.removed.add(before.id);
-        else if (!isSame(before, routes[*index]))
-            changes.bent.add(before.id);
-    }
-
-    return changes;
-}
-
-Ids routesThrough(const SidewalkRoutes& routes, const eacp::Vector<Bridge>& all)
-{
-    auto found = Ids {};
+    auto found = RouteIds {};
+    auto isInAny = [&](PointXZ point) { return isInBridge(point, all); };
 
     for (auto index = 0; index < routes.getRoutes().size(); ++index)
     {
@@ -214,33 +168,22 @@ Ids routesThrough(const SidewalkRoutes& routes, const eacp::Vector<Bridge>& all)
                                               * leg.stretch);
                         auto place = placeOn(bridge, leg.start);
 
-                        return std::abs(place.offset)
-                                   < bridge.halfWidth * 2.f + reach
+                        return std::abs(place.offset) < reachOf(bridge) + reach
                                && place.station > bridge.road.start() - 50.f - reach
                                && place.station < bridge.road.end() + 50.f + reach;
                     });
             });
 
-        if (isNearBridge && walksThrough(routes, index, all))
+        if (isNearBridge && walksThrough(routes, index, isInAny))
             found.add(route.id);
     }
 
     return found;
 }
 
-std::string listed(const Ids& ids)
-{
-    auto text = std::string {};
-
-    for (auto id: ids)
-        text += " " + std::to_string(id);
-
-    return text;
-}
-
 auto tNobody = test("WalkersAtBridges/nobodyWalksThroughABridge") = []
 {
-    auto before = routesThrough(untouched(), bridges());
+    auto before = routesThrough(untouchedRoutes(), bridges());
     LOG("Routes through a bridge in the data:", listed(before));
     check(before.size() > 10);
 
@@ -251,44 +194,45 @@ auto tNobody = test("WalkersAtBridges/nobodyWalksThroughABridge") = []
 
 auto tOthers = test("WalkersAtBridges/onlyRoutesInTheWayChange") = []
 {
-    auto& routes = city()->getSidewalks();
-    auto [removed, bent] = changesTo(routes);
+    auto& untouched = untouchedRoutes();
+    auto& routes = roundBridges();
+    auto [removed, bent] = changesBetween(untouched, routes);
     LOG("Removed:", listed(removed));
     LOG("Bent:", listed(bent));
 
-    check(untouched().getRoutes().size()
+    check(untouched.getRoutes().size()
           == routes.getRoutes().size() + removed.size());
 
     // Williamsburg Bridge's anchorage covers the first's sidewalk. A column of the
     // Queensboro Bridge, next to a bench, leaves too little of the second's. The
     // others are the bridges' own footpaths.
     check(removed
-          == Ids {411,
-                  1108,
-                  33791,
-                  33801,
-                  33806,
-                  33811,
-                  33816,
-                  33826,
-                  33831,
-                  33846,
-                  35651,
-                  35655,
-                  35671});
-    check(bent == Ids {33838});
+          == RouteIds {411,
+                       1108,
+                       33791,
+                       33801,
+                       33806,
+                       33811,
+                       33816,
+                       33826,
+                       33831,
+                       33846,
+                       35651,
+                       35655,
+                       35671});
+    check(bent == RouteIds {33838});
 
     for (auto index = 0; index < routes.getRoutes().size(); ++index)
     {
         if (std::ranges::find(bent, routes[index].id) != bent.end())
             continue;
 
-        auto before = *untouched().find(routes[index].id);
+        auto before = *untouched.find(routes[index].id);
 
         for (auto seconds: {0.0, 1234.5})
         {
             auto pose = routes.poseAt({index, 0}, seconds);
-            auto expected = untouched().poseAt({before, 0}, seconds);
+            auto expected = untouched.poseAt({before, 0}, seconds);
             check(pose.has_value() == expected.has_value());
             check(!pose
                   || (pose->position == expected->position
@@ -297,39 +241,13 @@ auto tOthers = test("WalkersAtBridges/onlyRoutesInTheWayChange") = []
     }
 };
 
-void checkGoesRoundSmoothly(const SidewalkRoute& route, const SidewalkRoute& before)
-{
-    constexpr auto mostStretch = 1.07;
-
-    check(route.length == before.length);
-    check(route.seed == before.seed);
-    check(route.numWalkers() == before.numWalkers());
-    check(route.legs.back().endDistance == before.legs.back().endDistance);
-
-    for (auto index = 0; index < route.legs.size(); ++index)
-    {
-        auto& leg = route.legs[index];
-        check(leg.stretch < mostStretch);
-
-        if (index == 0)
-            continue;
-
-        auto& last = route.legs[index - 1];
-        auto metres = (last.endDistance - last.startDistance) * last.stretch;
-        auto x = last.start.x + last.direction.x * metres - leg.start.x;
-        auto z = last.start.z + last.direction.z * metres - leg.start.z;
-        check(last.endDistance == leg.startDistance);
-        check(std::hypot(x, z) < 0.1);
-    }
-}
-
 auto tRound = test("WalkersAtBridges/theOthersGoRoundAtTheSameLength") = []
 {
-    auto& routes = city()->getSidewalks();
+    auto& before = untouchedRoutes();
+    auto& routes = roundBridges();
 
-    for (auto id: changesTo(routes).bent)
-        checkGoesRoundSmoothly(routes[*routes.find(id)],
-                               untouched()[*untouched().find(id)]);
+    for (auto id: changesBetween(before, routes).bent)
+        checkGoesRoundSmoothly(routes[*routes.find(id)], before[*before.find(id)]);
 };
 
 auto tAside = test("WalkersAtBridges/nobodyStepsAsideIntoAColumn") = []
@@ -337,7 +255,7 @@ auto tAside = test("WalkersAtBridges/nobodyStepsAsideIntoAColumn") = []
     auto& routes = city()->getSidewalks();
     auto numSeen = 0;
 
-    for (auto id: changesTo(routes).bent)
+    for (auto id: changesBetween(untouchedRoutes(), roundBridges()).bent)
     {
         auto& route = routes[*routes.find(id)];
         auto viewer = route.legs[route.legs.size() / 2].start;
@@ -366,7 +284,7 @@ auto tLater = test("WalkersAtBridges/anySupportAddedLaterIsKeptFree") = []
     auto middle = PointXZ {};
     auto nearest = std::numeric_limits<double>::max();
 
-    for (auto& route: untouched().getRoutes())
+    for (auto& route: untouchedRoutes().getRoutes())
         for (auto& leg: route.legs)
         {
             auto metres = (leg.endDistance - leg.startDistance) * leg.stretch;
@@ -388,11 +306,11 @@ auto tLater = test("WalkersAtBridges/anySupportAddedLaterIsKeptFree") = []
                 .halfWidth = 5.f,
                 .footprints = {{.length = 0.6f, .width = 0.6f, .top = 60.f}}}};
 
-    auto routes = untouched();
+    auto routes = untouchedRoutes();
     check(!routesThrough(routes, pier).empty());
 
-    routes.keepOff(pier, city()->getWorld());
-    auto [removed, bent] = changesTo(routes);
+    routes.keepOff(pier, {}, city()->getWorld());
+    auto [removed, bent] = changesBetween(untouchedRoutes(), routes);
     LOG("Round a new pier:", listed(bent), ", removed:", listed(removed));
     check(routesThrough(routes, pier).empty());
     check(removed.size() + bent.size() > 0);
@@ -407,9 +325,9 @@ auto tTime = test("WalkersAtBridges/areFoundQuickly") = []
 
     for (auto run = 0; run < numRuns; ++run)
     {
-        auto routes = untouched();
+        auto routes = untouchedRoutes();
         auto start = std::chrono::steady_clock::now();
-        routes.keepOff(bridges(), city()->getWorld());
+        routes.keepOff(bridges(), {}, city()->getWorld());
         auto time = std::chrono::steady_clock::now() - start;
         quickest = std::min(quickest,
                             std::chrono::duration<double, std::milli>(time).count());

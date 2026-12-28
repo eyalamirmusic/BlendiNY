@@ -8,8 +8,6 @@ using namespace eacp::GPU;
 
 namespace
 {
-// A resolved depth is that of the first sample, except on D3D12, where it is that
-// of the nearest one.
 eacp::Maths::Vec2 depthSampleOf(int sampleCount)
 {
     constexpr auto pixelCentre = eacp::Maths::Vec2 {0.5f, 0.5f};

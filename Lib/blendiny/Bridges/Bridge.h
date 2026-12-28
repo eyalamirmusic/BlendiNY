@@ -21,18 +21,30 @@ struct SteelColours
     SrgbColour dark;
 };
 
-// Something that stands on the ground, as a rectangle along the bridge's axis.
+struct BridgePoint
+{
+    float offset = 0.f;
+    float station = 0.f;
+};
+
+// Something that stands on the ground, as a rectangle.
 struct Footprint
 {
+    // Shares of the length and the width from the middle, up to half to each side.
+    BridgePoint placeAt(float along, float across) const;
+
+    // Of its middle.
     float station = 0.f;
     float offset = 0.f;
 
-    // Metres along the axis, and across it.
     float length = 0.f;
     float width = 0.f;
 
     // Metres above sea level.
     float top = 0.f;
+
+    // The way its length runs: radians to the right of the bridge's axis.
+    float heading = 0.f;
 };
 
 // A `station` is in metres along the axis, away from Manhattan, and an `offset` in
@@ -106,7 +118,7 @@ struct Bridge
     SteelColours steel;
 
     // Filled in by the bridge's parts.
-    eacp::Vector<Piece> pieces;
-    eacp::Vector<Footprint> footprints;
+    eacp::Vector<Piece> pieces {};
+    eacp::Vector<Footprint> footprints {};
 };
 } // namespace blendiny::Bridges

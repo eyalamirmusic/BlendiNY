@@ -86,7 +86,7 @@ struct PaintStroke
     float age = 0.f;
 
     // In place of the paint's.
-    std::optional<SrgbColour> colour;
+    std::optional<SrgbColour> colour {};
 };
 
 // Triangles are counter-clockwise seen from above.

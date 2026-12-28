@@ -48,12 +48,13 @@ void MeshShader::define()
     auto surfaceNormal = normalize(varying(worldNormal.xyz()));
     auto viewDepth = varying(clipPosition.w());
     auto place = varying(world.xyz());
-    auto albedo = ground.laidOver(*this,
-                                  varying(linearFromSrgb(colour.xyz())),
-                                  varying(colour.w()),
-                                  place,
-                                  varying(fromEye),
-                                  surfaceNormal);
+    auto albedo =
+        ground.laidOver(*this,
+                        varying(linearFromSrgb(colour.xyz()), insideTriangle),
+                        varying(colour.w()),
+                        place,
+                        varying(fromEye),
+                        surfaceNormal);
     auto sunVisibility =
         shadow.sunVisibility(*this, place, surfaceNormal, light.towardsSun);
 

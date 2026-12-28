@@ -37,7 +37,7 @@ struct BakedGrid
     int rows = 0;
 
     // The corner with the lowest x and z.
-    PointXZ origin;
+    PointXZ origin {};
 
     // Metres.
     float cellSize = 0.f;
@@ -68,6 +68,6 @@ struct BakedMap
     BakedGrid grid;
 
     // Row by row.
-    eacp::Vector<std::uint8_t> texels;
+    eacp::Vector<std::uint8_t> texels {};
 };
 } // namespace blendiny::World

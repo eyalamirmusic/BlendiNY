@@ -5,6 +5,8 @@
 #include <blendiny/World/Surface.h>
 #include <blendiny/World/TileArchive.h>
 
+#include <eacp/Core/Utils/Logging.h>
+
 #include <NanoTest/NanoTest.h>
 
 #include <algorithm>
@@ -194,6 +196,32 @@ auto tStalls = test("ParkedCars/stallsFillWhereTheSurveyLeavesThemFree") = []
     check(cars[2].kind == thirdKind);
 };
 
+auto tDelivery = test("ParkedCars/aStallCanAskForADeliveryVehicle") = []
+{
+    auto lane = laneFrom(laneId, laneStart);
+    lane.stalls = {{{4030.f, 97.f}, eastwards, (int) VehicleShell::Van},
+                   {{4050.f, 97.f}, eastwards, (int) VehicleShell::LoadingTruck},
+                   {{4070.f, 97.f}, eastwards}};
+    auto cars = park(tilesWith(lane), {}).at(flatTile);
+
+    auto random = Traffic::LaneRandom {laneId};
+    auto drawNext = [&]
+    {
+        return Traffic::drawVehicleKind(
+            random, Traffic::VehicleMix::Parked, laneStart);
+    };
+
+    drawNext();
+    drawNext();
+
+    check(cars.size() == 3);
+    check(cars[0].kind.model == VehicleModel::Van);
+    check(cars[0].kind.shell == VehicleShell::Van);
+    check(cars[1].kind.model == VehicleModel::Truck);
+    check(cars[1].kind.shell == VehicleShell::LoadingTruck);
+    check(cars[2].kind == drawNext());
+};
+
 auto tInstances = test("ParkedCars/instancesHaveTheirLampsOff") = []
 {
     auto lane = laneFrom(laneId, laneStart);
@@ -231,12 +259,15 @@ bool isInTile(const VehicleAppearance& car, TileKey key)
 
 auto tCity = test("ParkedCars/theWholeCityIsParked") = []
 {
-    constexpr auto numSurveyed = 34995;
+    constexpr auto numSurveyedInSoho = 286;
+    constexpr auto numSurveyed = 34995 + numSurveyedInSoho;
     constexpr auto numBehindPosts = 4;
     constexpr auto numSurveyedInBuildings = 22;
+    constexpr auto numStallsInSoho = 131;
 
-    // Of 13332: 11 are in buildings, 2 off the road and 21 taken by the survey.
-    constexpr auto numStallsUsed = 13298;
+    // Of 13332: 11 are in buildings, 2 off the road, 21 taken by the survey and 4 on
+    // Broadway's added lanes.
+    constexpr auto numStallsUsed = 13294;
 
     auto archived = World::TileArchive::embedded().loadAll();
     auto survey = World::CurbFleet::embedded();
@@ -247,6 +278,7 @@ auto tCity = test("ParkedCars/theWholeCityIsParked") = []
     auto numInBuildings = 0;
     auto numInOtherTiles = 0;
     auto numOffTheRoad = 0;
+    auto numRestyled = 0;
 
     for (auto& [key, cars]: tiles)
     {
@@ -255,15 +287,21 @@ auto tCity = test("ParkedCars/theWholeCityIsParked") = []
             numInBuildings += world.getFootprints().contains(car.position);
             numInOtherTiles += !isInTile(car, key);
             numOffTheRoad += !world.isRoad(car.position);
+            numRestyled +=
+                car.look.shell != car.kind.shell || car.look.paint != car.kind.paint;
         }
     }
 
+    eacp::LOG(numRestyled, " parked cars look unlike their kind");
+
     auto numCars = numCarsIn(tiles);
-    auto numFromSurvey =
+    auto numWithoutTheTilesStalls =
         numCarsIn(City::parkedCarsOf(withoutStalls(archived), survey, world));
 
-    check(numFromSurvey == numSurveyed - numBehindPosts - numSurveyedInBuildings);
-    check(numCars - numFromSurvey == numStallsUsed);
+    check(numWithoutTheTilesStalls
+          == numSurveyed - numBehindPosts - numSurveyedInBuildings
+                 + numStallsInSoho);
+    check(numCars - numWithoutTheTilesStalls == numStallsUsed);
     check(numInBuildings == 0);
     check(numInOtherTiles == 0);
     check(numOffTheRoad == 0);

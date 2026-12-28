@@ -27,7 +27,7 @@ struct Crossing
     Traffic::StreetAxis axis = Traffic::StreetAxis::Uptown;
 
     // One or two, in opposite directions.
-    eacp::Vector<CrossingPath> paths;
+    eacp::Vector<CrossingPath> paths {};
 };
 
 struct CrossingCounts

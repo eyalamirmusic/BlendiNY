@@ -25,6 +25,15 @@ highlight need the sun. The metal comes last in a mesh's uploaded indices, so th
 keeps its own shader and draw call. A curved part needs smooth normals, and where a
 pixel spans several ripples they give way to their average.
 
+## Screens
+
+`ScreenRenderer` draws the bright faces of signs from a `ScreenMesh`, whose vertices
+carry the panel's size, its three colours and its `ScreenPattern`. A screen shines by
+itself: it knows no sun and no shadow, and writes an alpha of 0 into the `SceneTarget`,
+where everything else has 1, so that the lens adds no shade or reflected light either.
+Patterns depend on time and place alone, and cells smaller than a pixel give way to
+their average. The sign's case is an ordinary mesh and casts its shadow.
+
 ## Water
 
 `WaterRenderer` draws the rivers and the ponds with two variants of `WaterShader`.

@@ -1,14 +1,16 @@
 #include "EmpireStateCrown.h"
+#include "SpireCore.h"
 
 #include <eacp/Core/Maths/Constants.h>
 
 #include <array>
-#include <cmath>
+#include <utility>
 
 namespace blendiny::Landmarks
 {
 namespace
 {
+using eacp::Maths::Vec3;
 using Shapes::SrgbColour;
 
 // The sizes and colours are from districts/empire.js in Blendi's Manhattan, MIT
@@ -30,6 +32,7 @@ constexpr auto shaftBottom = 328.84f;
 constexpr auto drumTop = 380.804f;
 constexpr auto glassTop = 383.644f;
 
+constexpr auto antennaSides = 12;
 constexpr auto numFaces = 4;
 constexpr auto diagonal = eacp::Maths::radians(45.f);
 
@@ -73,6 +76,27 @@ struct Crown
     void addToDiagonals(Slab slab, SrgbColour colour)
     {
         solids.add({std::move(slab), colour, numFaces, diagonal});
+    }
+
+    // The bar's ends are those of the copy that faces downtown.
+    void addBarsToFaces(const ThinBar& bar)
+    {
+        for (auto face = 0; face < numFaces; ++face)
+        {
+            auto turn =
+                eacp::Maths::radians(360.f * (float) face / (float) numFaces);
+
+            auto turned = [&](const Vec3& point)
+            {
+                auto [x, z] = Frame {{}, turn}.toWorld({point.x, point.z});
+                return Vec3 {x, point.y, z};
+            };
+
+            auto& added = thinBars.add(bar);
+            added.from = turned(bar.from);
+            added.to = turned(bar.to);
+            added.facing = turned({0.f, 0.f, 1.f});
+        }
     }
 
     void addSteps()
@@ -214,51 +238,48 @@ struct Crown
         constexpr auto top = 414.1f;
         constexpr auto halfWidth = 1.035f;
         constexpr auto cornerDistance = 1.042f;
-        constexpr auto halfCorner = 0.081f;
-        constexpr auto onTheLowestPlatform = 392.79f;
+        constexpr auto insideTheLowestPlatform = 392.85f;
+        constexpr auto insideTheTopPlatform = 413.84f;
 
-        addToFaces(between(plate(cornerDistance, 0.169f, onTheLowestPlatform, top),
-                           cornerDistance - halfCorner,
-                           cornerDistance + halfCorner),
-                   chrome);
+        addBarsToFaces(
+            {.from = {cornerDistance, insideTheLowestPlatform, cornerDistance},
+             .to = {cornerDistance, insideTheTopPlatform, cornerDistance},
+             .thickness = 0.169f,
+             .colour = chrome});
 
         constexpr auto numBraces = 6;
-        constexpr auto halfBrace = 0.039f;
-        constexpr auto halfBraceDepth = 0.0345f;
         constexpr auto rise = (top - bottom) / (float) numBraces;
 
         for (auto brace = 0; brace < numBraces; ++brace)
         {
             auto low = bottom + rise * (float) brace;
-            auto high = low + rise;
             auto side = brace % 2 == 1 ? 1.f : -1.f;
-            auto length = std::hypot(2.f * halfWidth, rise);
-            auto across = halfBrace * rise / length;
-            auto up = halfBrace * side * 2.f * halfWidth / length;
-            auto start = side * halfWidth;
-            auto middle = 1.012f + side * 0.051f;
+            auto outwards = 1.012f + side * 0.051f;
 
-            addToFaces({.outline = {{start - across, low - up},
-                                    {start + across, low + up},
-                                    {across - start, high + up},
-                                    {-start - across, high - up}},
-                        .back = middle - halfBraceDepth,
-                        .front = middle + halfBraceDepth},
-                       side > 0.f ? grey : silver);
+            addBarsToFaces({.from = {side * halfWidth, low, outwards},
+                            .to = {-side * halfWidth, low + rise, outwards},
+                            .thickness = 0.078f,
+                            .colour = side > 0.f ? grey : silver});
         }
+    }
+
+    void addAntennaPart(eacp::Vector<Lathe::Ring> profile, SrgbColour colour)
+    {
+        addSpireCore(thinBars, profile, colour);
+        solids.add({Lathe {std::move(profile), antennaSides}, colour});
     }
 
     void addAntenna()
     {
-        constexpr auto sides = 12;
         constexpr auto tip = 443.179f;
 
-        solids.add({post({390.2f, 2.13f}, {393.1f, 1.25f}, sides), antennaSteel});
-        solids.add({post({393.1f, 0.553f}, {414.1f, 0.476f}, sides), darkSteel});
-        solids.add({post({414.1f, 1.1f}, {417.f, 0.78f}, sides), antennaSteel});
-        solids.add({post({417.f, 0.78f}, {432.4f, 0.57f}, sides), darkSteel});
-        solids.add({Lathe {{{432.4f, 0.57f}, {440.f, 0.25f}, {tip, 0.12f}}, sides},
-                    antennaSteel});
+        solids.add(
+            {post({390.2f, 2.13f}, {393.1f, 1.25f}, antennaSides), antennaSteel});
+        addAntennaPart({{393.1f, 0.553f}, {414.1f, 0.476f}}, darkSteel);
+        addAntennaPart({{414.1f, 1.1f}, {417.f, 0.78f}}, antennaSteel);
+        addAntennaPart({{417.f, 0.78f}, {432.4f, 0.57f}}, darkSteel);
+        addAntennaPart({{432.4f, 0.57f}, {440.f, 0.25f}, {tip, 0.12f}},
+                       antennaSteel);
 
         constexpr auto platforms = std::array {Lathe::Ring {392.79f, 2.094f},
                                                Lathe::Ring {403.61f, 2.094f},
@@ -272,10 +293,11 @@ struct Crown
     }
 
     eacp::Vector<Solid> solids;
+    eacp::Vector<ThinBar> thinBars;
 };
 } // namespace
 
-eacp::Vector<Solid> empireStateCrown()
+CrownParts empireStateCrown()
 {
     auto crown = Crown {};
     crown.addSteps();
@@ -284,6 +306,6 @@ eacp::Vector<Solid> empireStateCrown()
     crown.addDome();
     crown.addAntenna();
 
-    return std::move(crown.solids);
+    return {std::move(crown.solids), std::move(crown.thinBars)};
 }
 } // namespace blendiny::Landmarks

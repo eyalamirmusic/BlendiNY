@@ -25,6 +25,9 @@ struct Options
     // Of snapshots and measured frames only.
     bool noShadows = false;
 
+    // Shows the credits this many points from their top.
+    std::optional<float> creditsScroll;
+
     bool noLens = false;
 
     bool noTraffic = false;

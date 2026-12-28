@@ -12,6 +12,9 @@ struct ParkingStall
 
     // The parked car's front points along the local z axis. See Angles.h.
     float yaw = 0.f;
+
+    // Of the delivery vehicle that always stands here, numbered as ParkedCar::shell.
+    std::optional<int> shell = {};
 };
 
 // One directed lane between intersections, in world space, metres and seconds.

@@ -104,4 +104,37 @@ Slab pointedPanel(const Panel& panel)
 
     return panelUnder(panel, head);
 }
+
+Sweep mouldingAround(const ArchMoulding& moulding)
+{
+    constexpr auto inTheWall = -0.1f;
+
+    auto sweep = Sweep {.section = {{0.f, inTheWall, {}},
+                                    {0.f, moulding.proud, {}},
+                                    {moulding.width, moulding.proud, {}},
+                                    {moulding.width, inTheWall, {}}},
+                        .path = {}};
+
+    auto addStation = [&](float degrees, float height)
+    {
+        auto turn = eacp::Maths::radians(degrees);
+        auto away = eacp::Maths::Vec3 {std::cos(turn), std::sin(turn), 0.f};
+        auto middle = eacp::Maths::Vec3 {0.f, height, moulding.wall};
+        sweep.path.add({middle + away * moulding.radius, away, {0.f, 0.f, 1.f}});
+    };
+
+    auto hasSides = moulding.foot < moulding.springing;
+
+    if (hasSides)
+        addStation(180.f, moulding.foot);
+
+    for (auto step = 0; step <= moulding.steps; ++step)
+        addStation(180.f - 180.f * (float) step / (float) moulding.steps,
+                   moulding.springing);
+
+    if (hasSides)
+        addStation(0.f, moulding.foot);
+
+    return sweep;
+}
 } // namespace blendiny::Landmarks

@@ -28,14 +28,17 @@ of the upper one. `Bridge::Ends` has the stations of the towers and anchorages.
   and `Cables.h`.
 - `Brooklyn.cpp`, `BrooklynDecks.cpp`, `BrooklynSupports.cpp`, `BrooklynTowers.cpp`:
   Brooklyn Bridge, whose parts are its own. It has its road, promenade, columns, vaults,
-  anchorages and towers. The ramps and the plaza in Manhattan are missing, so its road
-  starts as a step.
+  anchorages and towers. Its road stands on solid walls up to station 78.
   `brooklynPromenadeAt()` and `brooklynPromenadeHalfWidthAt()` in `Brooklyn.h` say where
   the promenade is, for the parts beside it.
 - `BrooklynTrusses.cpp`, `BrooklynCables.cpp`, `BrooklynRails.cpp`: its thin parts. The
   cables pass over the towers at 83.36 m, and the fans of diagonal stays end .4 m inside
   the towers' faces, 77.57 to 80.68 m high.
 - `BrooklynLamps.cpp`: lamps on alternate sides of the promenade, just outside it.
+- `BrooklynRamps.h`: its five ramps in Manhattan. `BrooklynRampLines.cpp` has their
+  lines and `BrooklynRamps.cpp` their surfaces, walls and columns.
+- `BrooklynPlaza.cpp`: railings, hedges and benches between those ramps. The city's data
+  has the paving and the trees, and `Landmarks/CityHallKiosks.cpp` the two kiosks.
 - `Bridges.h`: all of them, for the city.
 
 ## Adding a part
@@ -50,10 +53,21 @@ bridge's file after `cutIntoPieces()`.
 - What stands on the ground also goes into `Bridge::footprints`: players and cars are
   kept out of it, and a test checks that it is on no traffic lane. `addPier()` does so.
   Where a pier has to stand on a lane, `World::embeddedAvenueLanes()` closes the lane.
-- `Pedestrians::keepOffBridges()` leads the sidewalk routes round all footprints and all
+- `Pedestrians::keepOffObstacles()` leads the sidewalk routes round all footprints and all
   `Landmarks::Deck`s without headroom, or removes them. Its test lists those routes.
 - Decks end at `Bridge::deckStations()`. Whatever runs along them should use the same
   stations where it has to touch them.
+
+## Brooklyn's ramps
+
+- The streets' asphalt is .15 m below the terrain: `brooklynStreetAt()`. The city's data
+  already has the ramps as flat asphalt, so a ramp's own surface starts where it is .04 m
+  above that. Before that there are only its walls.
+- A ramp is solid down to the ground until it is 2.6 m high, and a deck on columns from
+  there on. `Footprint::heading` turns the footprints of its bends.
+- The ramps to and from the FDR Drive are missing. In the original they end 5.4 m above
+  the street, on ramps of the elevated FDR Drive (`districts/seaportDrive.js`), which is
+  not drawn here either.
 
 ## Thin parts
 
