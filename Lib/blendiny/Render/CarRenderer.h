@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CarDetail.h"
+#include "CarGlassShader.h"
 #include "CarShader.h"
 #include "ShadowCaster.h"
 
@@ -79,10 +80,14 @@ public:
     // bodies one more for each CarForm in view.
     void draw(eacp::GPU::RenderPass& pass, const Mat4& viewProjection);
 
+    // The windows of the detailed bodies of the last draw(), in one call and with the
+    // farthest car first. Everything opaque that can be behind them goes before.
+    void drawGlass(eacp::GPU::RenderPass& pass, const Mat4& viewProjection);
+
     void prepareToCast(const eacp::GPU::RenderPipelineDescriptor& pipeline) override;
     void cast(ShadowCascadePass& cascade) override;
 
-    // Of the last draw(), without the shadows.
+    // Of the last draw() and drawGlass(), without the shadows.
     const CarDrawCounts& lastDrawn() const { return drawn; }
 
     int parkedCarCount() const { return parked.size(); }
@@ -112,6 +117,14 @@ private:
         int verticesPerShell = 0;
     };
 
+    enum class WindowsInBodies
+    {
+        LeftOut,
+
+        // As solid as the rest.
+        Included
+    };
+
     using CarsByForm = eacp::Array<eacp::Vector<CarInstance>, numCarForms>;
 
     CarRenderer(int sampleCount,
@@ -123,12 +136,15 @@ private:
     CarDrawCounts drawCars(eacp::GPU::RenderPass& pass,
                            const EACPModels::Blocks::Frustum& frustum,
                            Shader& shaderToUse,
-                           bool drawsPlayerCar);
+                           bool drawsPlayerCar,
+                           WindowsInBodies windows);
 
     void collectMoving(const EACPModels::Blocks::Frustum& frustum,
                        bool includesPlayerCar);
     void collectDetailed(const EACPModels::Blocks::Frustum& frustum);
-    void drawDetailed(eacp::GPU::RenderPass& pass, CarDrawCounts& counts);
+    void drawDetailed(eacp::GPU::RenderPass& pass,
+                      CarDrawCounts& counts,
+                      WindowsInBodies windows);
     void drawMoving(eacp::GPU::RenderPass& pass, CarDrawCounts& counts);
     void drawParked(eacp::GPU::RenderPass& pass,
                     const EACPModels::Blocks::Frustum& frustum,
@@ -139,9 +155,12 @@ private:
                  CarDrawCounts& counts) const;
 
     CarShader shader;
+    CarGlassShader glassShader;
     CarCasterShader caster;
     Shapes plain;
     Shapes detailed;
+    eacp::GPU::Buffer glassVertices;
+    int glassVerticesPerShell = 0;
     int plainIndexCount = 0;
     eacp::Array<CarDetailShapes::IndexRun, numCarForms> detailedIndexRuns;
 
@@ -156,6 +175,7 @@ private:
 
     eacp::Vector<CarInstance> movingInView;
     CarsByForm detailedInView;
+    eacp::Vector<CarInstance> farthestFirst;
     eacp::GPU::StreamingBuffers instanceBuffers {eacp::GPU::BufferUsage::Vertex};
 
     Vec3 eye;

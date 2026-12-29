@@ -8,6 +8,7 @@ target_link_libraries(blendiny-pedestrians
 
 target_sources(blendiny-pedestrians PRIVATE
         CarInTheWay.cpp
+        CrossingDemand.cpp
         CrossingPath.cpp
         CrossingWalkers.cpp
         Crossings.cpp
@@ -28,6 +29,7 @@ target_sources(blendiny-pedestrians PRIVATE
         TouchedPeople.cpp
         WalkSignal.cpp
         WalkerMotion.cpp
+        WalkerSpacing.cpp
         Wardrobe.cpp)
 
 set_default_target_setting(blendiny-pedestrians)

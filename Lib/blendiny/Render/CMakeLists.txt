@@ -15,7 +15,10 @@ target_sources(blendiny-render PRIVATE
         BouncedLight.cpp
         CarBodywork.cpp
         CarDetail.cpp
+        CarGlass.cpp
+        CarGlassShader.cpp
         CarInstance.cpp
+        CarReflection.cpp
         CarRenderer.cpp
         CarShader.cpp
         CarShapes.cpp

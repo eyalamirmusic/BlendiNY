@@ -45,7 +45,7 @@ void checkManners(const CrossingWatch& watch)
     check(watch.numAppearedOnRoad == 0);
     check(watch.numBackwards == 0);
     check(watch.nearestInLane >= 0.5);
-    check(watch.most <= CrossingWalkers::mostWalkers);
+    check(watch.most <= CrossingWalkers::mostWalkersWhenBusy);
     check(watch.largestStep <= 1.67 * CrossingWatch::stepSeconds);
     check(watch.largestTurn <= 0.14);
 }

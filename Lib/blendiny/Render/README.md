@@ -100,8 +100,21 @@ The detailed bodies are built from grids over curved surfaces: `PassengerCarBody
 and `TruckBody.cpp` describe them, `CarBodywork.h` has what they share, and
 `CarSurfaces.h` turns surfaces into vertices.
 
+The windows of the detailed bodies are see-through. `CarDetailShapes` keeps them at the
+end of each form's indices, where only the shadow maps draw them, and once more as
+triangles that `drawGlass()` blends over the finished scene. `CarGlass.h` has how much
+each pixel hides. One call draws the windows of all cars, the farthest car first, and in
+each car the far windows before the near ones. Windows turn dark and opaque before the
+plain body takes over, whose windows always are.
+
+Back faces are culled, so everything that a window can show has a second surface that
+faces into the cabin, in `CarFinishes::lining`. `addCabinWell()` makes the floor, the
+insides of the doors and the end walls. `CarGlass/noWindowShowsTheBackOfABody` looks
+for gaps.
+
 In each frame: `setMovingCars()` and `setEye()`, then the `ShadowCaster`'s
-`draw()`, `setShadow()` and `draw()`.
+`draw()`, `setShadow()`, `draw()` and, after everything opaque, the water and the sky,
+`drawGlass()`.
 
 Parked cars stay in one buffer. `setMissingParkedCars()` takes the ones that were
 pushed away out of it: only their instances are written again, moved so far down

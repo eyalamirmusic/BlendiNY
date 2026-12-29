@@ -6,6 +6,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <limits>
+#include <numeric>
 
 namespace blendiny::Movement
 {
@@ -62,9 +63,21 @@ bool runsBackwards(World::TravelDirection direction, double alignment)
     return direction == World::TravelDirection::EndToStart;
 }
 
-std::optional<Approach> approachTo(const World::StreetSegment& street,
-                                   PlanVector walker,
-                                   Heading looking)
+// The point of a street's centreline nearest to another point.
+struct StreetPoint
+{
+    PlanVector position;
+
+    // From the segment's start to its end.
+    Heading heading;
+
+    double length = 0.0;
+    double fromStart = 0.0;
+    double distance = 0.0;
+};
+
+std::optional<StreetPoint> nearestOnStreet(const World::StreetSegment& street,
+                                           PlanVector point)
 {
     auto start = PlanVector {street.start.x, street.start.z};
     auto acrossX = street.end.x - start.x;
@@ -75,16 +88,27 @@ std::optional<Approach> approachTo(const World::StreetSegment& street,
         return {};
 
     auto heading = Heading {acrossX / length, acrossZ / length};
-    auto along = std::clamp((walker.x - start.x) * heading.x
-                                + (walker.z - start.z) * heading.z,
-                            0.0,
-                            length);
+    auto along =
+        std::clamp((point.x - start.x) * heading.x + (point.z - start.z) * heading.z,
+                   0.0,
+                   length);
     auto nearest = heading.from(start, along, 0.0);
-    auto distance = std::hypot(nearest.x - walker.x, nearest.z - walker.z);
+    auto distance = std::hypot(nearest.x - point.x, nearest.z - point.z);
 
-    if (distance > PickupStreets::reach)
+    return StreetPoint {nearest, heading, length, along, distance};
+}
+
+std::optional<Approach> approachTo(const World::StreetSegment& street,
+                                   PlanVector walker,
+                                   Heading looking,
+                                   double farthest)
+{
+    auto found = nearestOnStreet(street, walker);
+
+    if (!found || found->distance > farthest)
         return {};
 
+    auto [nearest, heading, length, along, distance] = *found;
     auto alignment = heading.x * looking.x + heading.z * looking.z;
 
     if (runsBackwards(street.direction, alignment))
@@ -365,13 +389,78 @@ std::optional<StandingPlace>
 }
 } // namespace
 
+PlanVector PickupStreets::PlacedStreet::centre() const
+{
+    return {std::midpoint((double) segment.start.x, (double) segment.end.x),
+            std::midpoint((double) segment.start.z, (double) segment.end.z)};
+}
+
+double PickupStreets::PlacedStreet::reach() const
+{
+    return std::hypot((double) segment.end.x - segment.start.x,
+                      (double) segment.end.z - segment.start.z)
+           / 2.0;
+}
+
 PickupStreets::PickupStreets(eacp::Span<const World::Tile> tiles)
 {
+    auto placed = eacp::Vector<PlacedStreet> {};
+
     for (auto& tile: tiles)
         for (auto& street: tile.streets)
             if (street.roadClass == World::RoadClass::Street
                 && street.halfWidth > narrowestStreet)
+            {
                 streets.add(street);
+                placed.add({street});
+                widestHalfWidth =
+                    std::max(widestHalfWidth, (double) street.halfWidth);
+            }
+
+    placedStreets = PlanGrid<PlacedStreet> {placed};
+}
+
+std::optional<double> PickupStreets::yawAlongStreet(const CarPose& car) const
+{
+    constexpr auto besideStreet = 1.0;
+    constexpr auto crossingPenalty = 10.0;
+    constexpr auto leastAlignment = 0.85;
+
+    // No street further away can score better than one that the car is on.
+    auto searchRadius =
+        std::sqrt(std::pow(widestHalfWidth + besideStreet, 2.0) + crossingPenalty);
+
+    auto middle = PlanVector {car.x, car.z};
+    auto facing = Heading::of(car.yaw);
+    auto lowestScore = std::numeric_limits<double>::infinity();
+    auto yaw = std::optional<double> {};
+
+    auto consider = [&](const PlacedStreet& street)
+    {
+        auto found = nearestOnStreet(street.segment, middle);
+
+        if (!found)
+            return;
+
+        auto heading = found->heading;
+        auto alignment = heading.x * facing.x + heading.z * facing.z;
+        auto score = found->distance * found->distance
+                     + crossingPenalty * (1.0 - std::abs(alignment));
+
+        if (score >= lowestScore)
+            return;
+
+        lowestScore = score;
+        yaw.reset();
+
+        if (found->distance < street.segment.halfWidth + besideStreet
+            && std::abs(alignment) > leastAlignment)
+            yaw = alignment < 0.0 ? Heading {-heading.x, -heading.z}.yaw()
+                                  : heading.yaw();
+    };
+
+    placedStreets.forEachWithin(middle, searchRadius, consider);
+    return yaw;
 }
 
 std::optional<CarPose>
@@ -380,11 +469,35 @@ std::optional<CarPose>
                                    double yaw,
                                    std::span<const Body> movingCars) const
 {
+    auto pose = findLane(world, walker, yaw, reach, movingCars);
+
+    if (!pose)
+        return {};
+
+    return movedOffWalker(world, movingCars, *pose, walker);
+}
+
+std::optional<CarPose>
+    PickupStreets::findPlaceFromTheAir(const CollisionWorld& world,
+                                       PlanVector point,
+                                       double yaw,
+                                       std::span<const Body> movingCars) const
+{
+    return findLane(world, point, yaw, reachFromTheAir, movingCars);
+}
+
+std::optional<CarPose>
+    PickupStreets::findLane(const CollisionWorld& world,
+                            PlanVector from,
+                            double yaw,
+                            double farthest,
+                            std::span<const Body> movingCars) const
+{
     auto looking = Heading::of(yaw);
     auto approaches = eacp::Vector<Approach> {};
 
     for (auto& street: streets)
-        if (auto approach = approachTo(street, walker, looking))
+        if (auto approach = approachTo(street, from, looking, farthest))
             approaches.add(*approach);
 
     std::ranges::stable_sort(approaches, {}, &Approach::score);
@@ -399,10 +512,7 @@ std::optional<CarPose>
         best.consider(world, approach);
     }
 
-    if (!best.pose)
-        return {};
-
-    return movedOffWalker(world, movingCars, *best.pose, walker);
+    return best.pose;
 }
 
 bool canLeave(const Car& car)

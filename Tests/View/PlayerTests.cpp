@@ -135,41 +135,92 @@ auto tStopsWaiting = test("Player/canFlyOnInsteadOfWaitingForAWorld") = []
     updateFor(player, {.move = {0.f, 0.f, 1.f}}, 0.5f);
 
     check(!player.isWalking());
-    check(player.getCamera().getPosition().z < greeneStreet.z - 10.f);
+    check(player.getCamera().getPosition().z < greeneStreet.z - 5.f);
 };
 
 auto tStaysFlying = test("Player/aWorldAloneDoesNotEndFlying") = []
 { check(!flyingAt(greeneStreet).isWalking()); };
 
-auto tSwitches = test("Player/switchesBothWaysAndKeepsLookingTheSameWay") = []
+auto tLands = test("Player/landingLooksLevelTheSameWayAtTheUsualZoom") = []
 {
+    using eacp::Maths::radians;
     constexpr auto yaw = 0.7f;
     constexpr auto pitch = -0.3f;
 
     auto camera = cameraAt({0.f, 80.f, -73.2f});
     camera.setDirection(yaw, pitch);
+    camera.setVerticalFov(radians(40.f));
     auto player = Player {camera};
     player.setWorld(city().world);
 
-    auto looksTheSameWay = [&]
-    {
-        return isNear(player.getCamera().getYaw(), yaw)
-               && isNear(player.getCamera().getPitch(), pitch);
-    };
-
     player.update({.switchMode = true, .seconds = frameSeconds});
     check(player.isWalking());
-    check(looksTheSameWay());
     check(eyeStandsOnTheFloor(player));
+    check(isNear(player.getCamera().getYaw(), yaw));
+    check(isNear(player.getCamera().getPitch(), 0.093f));
+    check(isNear(player.getCamera().getVerticalFov(), radians(67.f)));
+};
 
-    auto onFoot = player.getCamera().getPosition();
+auto tKeepsView = test("Player/startingOnFootKeepsTheView") = []
+{
+    auto camera = cameraAt(greeneStreet);
+    camera.setDirection(0.172f, 0.242f);
+    camera.setVerticalFov(1.2f);
+    auto player = Player {camera};
+    player.walk();
+    player.setWorld(city().world);
+
+    check(player.isWalking());
+    check(isNear(player.getCamera().getPitch(), 0.242f));
+    check(isNear(player.getCamera().getVerticalFov(), 1.2f));
+};
+
+auto tTakesOff = test("Player/takesOffToAViewOverTheCity") = []
+{
+    auto player = walkingAt(greeneStreet);
     player.update({.switchMode = true, .seconds = frameSeconds});
     check(!player.isWalking());
-    check(looksTheSameWay());
-    check(isNear(player.getCamera().getPosition().y, onFoot.y));
 
-    updateFor(player, {.move = {0.f, 1.f, 0.f}}, 1.f);
-    check(player.getCamera().getPosition().y > onFoot.y + 10.f);
+    updateFor(player, {}, 1.f);
+    auto ground =
+        city().world->getTerrain().heightAt({greeneStreet.x, greeneStreet.z});
+    check(isNear(player.getCamera().getPosition().y, ground + 112.f));
+    check(isNear(player.getCamera().getPosition().x, greeneStreet.x));
+    check(isNear(player.getCamera().getPitch(), -0.46f));
+};
+
+auto tTakeOffFloor = test("Player/takesOffFromTheGroundEvenInAJump") = []
+{
+    auto player = walkingAt(greeneStreet);
+    auto standing = player.getCamera().getPosition().y;
+    player.update({.jump = true, .seconds = frameSeconds});
+    updateFor(player, {}, 0.3f);
+    check(player.getCamera().getPosition().y > standing + 0.6f);
+
+    player.update({.switchMode = true});
+    auto ground =
+        city().world->getTerrain().heightAt({greeneStreet.x, greeneStreet.z});
+    check(isNear(player.getCamera().getPosition().y, ground + eyeAboveFeet));
+};
+
+auto tLookInClimb = test("Player/lookingAroundInATakeOffKeepsThePitch") = []
+{
+    auto player = walkingAt(greeneStreet);
+    player.update({.switchMode = true});
+    player.update({.look = {1.f, 0.f}});
+    updateFor(player, {}, 1.f);
+
+    check(isNear(player.getCamera().getPitch(), 0.f));
+    check(player.getCamera().getPosition().y > 100.f);
+};
+
+auto tHeldJump = test("Player/aKeyHeldForClimbingDoesNotJumpOnLanding") = []
+{
+    auto player = flyingAt({0.f, 80.f, -73.2f});
+    player.update({.jump = true, .switchMode = true, .seconds = frameSeconds});
+    updateFor(player, {.jump = true}, 0.3f);
+    check(player.isWalking());
+    check(eyeStandsOnTheFloor(player));
 };
 
 auto tFlyFrom = test("Player/canWalkAgainAfterFlyingFromElsewhere") = []
@@ -267,6 +318,38 @@ auto tTurns = test("Player/turnsAtASteadyRate") = []
     check(std::abs(player.getCamera().getYaw() - 0.79f) < 0.01f);
 };
 
+auto tZooms = test("Player/theWheelZoomsOnFootAndInFlight") = []
+{
+    using eacp::Maths::radians;
+    constexpr auto notchUp = PlayerInput {.zoomWheelPixels = -100.f};
+
+    auto player = walkingAt(greeneStreet);
+    auto fov = [&] { return player.getCamera().getVerticalFov(); };
+    auto startFov = fov();
+
+    player.update(notchUp);
+    check(isNear(fov(), startFov - radians(3.2f)));
+
+    player.update({.switchMode = true});
+    check(isNear(fov(), radians(69.f)));
+
+    player.update(notchUp);
+    check(isNear(fov(), radians(65.8f)));
+};
+
+auto tWheelSpeed = test("Player/theWheelDoesNotChangeTheFlyingSpeed") = []
+{
+    auto flownAfterZooming = [](float wheelPixels)
+    {
+        auto player = flyingAt({0.f, 80.f, -73.2f});
+        player.update({.zoomWheelPixels = wheelPixels});
+        updateFor(player, {.move = {0.f, 0.f, 1.f}}, 0.5f);
+        return player.getCamera().getPosition().z;
+    };
+
+    check(flownAfterZooming(0.f) == flownAfterZooming(-500.f));
+};
+
 auto tLongFrame = test("Player/aLongFrameDoesNotCarryItFar") = []
 {
     constexpr auto aMinute = PlayerInput {
@@ -283,11 +366,10 @@ auto tLongFrame = test("Player/aLongFrameDoesNotCarryItFar") = []
     check(walking.getCamera().getYaw() < 0.2f);
 
     auto flying = flyingAt(greeneStreet);
-    auto fastestFlight = flying.getCamera().getSpeed()
-                         * View::FlyingCameraSettings {}.fastFactor
-                         * Player::longestFrame;
+    constexpr auto fastestFlight = 239.f;
     flying.update(aMinute);
-    check(distanceBetween(planPosition(flying), start) < fastestFlight + 0.01f);
+    check(distanceBetween(planPosition(flying), start)
+          < fastestFlight * Player::longestFrame);
 };
 
 auto tLongJump = test("Player/aLongFrameDoesNotDropAJumpThroughTheGround") = []
@@ -406,7 +488,7 @@ float lookTowards(const Player& player, PointXZ target)
     auto turn =
         std::remainder(wanted - player.getCamera().getYaw(), eacp::Maths::twoPi);
 
-    return turn / View::FlyingCameraSettings {}.radiansPerLookCount;
+    return turn / player.getCamera().getRadiansPerLookCount();
 }
 
 bool runTo(Player& player, PointXZ target)

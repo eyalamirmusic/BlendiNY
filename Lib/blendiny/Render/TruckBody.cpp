@@ -23,6 +23,8 @@ using CarFinishes::headLamp;
 using CarFinishes::hollow;
 using CarFinishes::indicatorOn;
 using CarFinishes::lampHousing;
+using CarFinishes::lining;
+using CarFinishes::mirror;
 using CarFinishes::numberPlate;
 using CarFinishes::openDoor;
 using CarFinishes::paint;
@@ -94,12 +96,14 @@ public:
     {
         addNose();
         addBrow();
+        addCab();
 
         // A bus body covers them.
         if (form != CarForm::SchoolBus)
         {
             addCabRoof();
             addCabRear();
+            addPartition();
         }
 
         for (auto side: {-1.f, 1.f})
@@ -127,6 +131,9 @@ private:
     static constexpr auto header = 2.122f;
 
     bool isVan() const { return form == CarForm::Van; }
+
+    // Above the wheel arches.
+    float cabinFloor() const { return form == CarForm::SchoolBus ? 0.95f : 0.86f; }
 
     float halfWidthAt(float forward, float up) const
     {
@@ -334,21 +341,73 @@ private:
 
     void addBrow() const
     {
-        addFrontPart(paint,
-                     10,
-                     3,
-                     [&](float u, float v) { return browPoint(v, 2.f * u - 1.f); });
+        const auto brow = [&](float u, float v)
+        { return browPoint(v, 2.f * u - 1.f); };
+        const auto behindBrow = [&](float u, float v)
+        {
+            const auto across = 2.f * v - 1.f;
+            const auto from = browPoint(1.f, across);
+            return from + (roofPoint(roofStart, across) - from) * u;
+        };
 
-        surfaces.addGrid(paint,
-                         2,
+        addFrontPart(paint, 10, 3, brow);
+        surfaces.addGrid(lining, 10, 3, carPoint(-1.f, 0.f, 0.f), brow);
+        surfaces.addGrid(paint, 2, 14, {0.f, 1.f, 0.f}, behindBrow);
+        surfaces.addGrid(lining, 2, 14, {0.f, -1.f, 0.f}, behindBrow);
+    }
+
+    // Inside, behind the driver.
+    float cabHalfWidthAt(float up) const
+    {
+        constexpr auto doorThickness = 0.2f;
+
+        if (up >= hoodHeight)
+            return halfWidthAt(cabRear, up);
+
+        return std::lerp(halfWidth - doorThickness,
+                         halfWidthAt(cabRear, hoodHeight),
+                         (up - cabinFloor()) / (hoodHeight - cabinFloor()));
+    }
+
+    // The inside of the cab below its windows.
+    void addCab() const
+    {
+        addCabinWell(surfaces,
+                     {.rear = cabRear,
+                      .front = nose,
+                      .floor = cabinFloor(),
+                      .halfWidthAtFloor = cabHalfWidthAt(cabinFloor()),
+                      .sideRim = [this](float forward, float side)
+                      { return flankOn(side).at(forward, hoodHeight); },
+                      .frontRim = [this](float across)
+                      { return windscreenPoint(0.f, across); }});
+    }
+
+    // The wall behind the driver, and the cab's ceiling.
+    void addPartition() const
+    {
+        surfaces.addGrid(lining,
                          14,
-                         {0.f, 1.f, 0.f},
+                         4,
+                         carPoint(1.f, 0.f, 0.f),
                          [&](float u, float v)
                          {
-                             const auto across = 2.f * v - 1.f;
-                             const auto from = browPoint(1.f, across);
-                             return from + (roofPoint(roofStart, across) - from) * u;
+                             const auto across = 2.f * u - 1.f;
+                             const auto up = std::lerp(
+                                 cabinFloor(), roofPoint(cabRear, across).y, v);
+                             constexpr auto beforeTheSidesEnd = 0.01f;
+                             return carPoint(cabRear + beforeTheSidesEnd,
+                                             across * halfWidthAt(cabRear, up),
+                                             up);
                          });
+
+        surfaces.addGrid(
+            lining,
+            1,
+            14,
+            {0.f, -1.f, 0.f},
+            [&](float u, float v)
+            { return roofPoint(std::lerp(cabRear, roofStart, u), 2.f * v - 1.f); });
     }
 
     void addCabRoof() const
@@ -450,31 +509,104 @@ private:
                           });
         };
 
-        const auto windowSpan = [&](float lowest, float highest)
+        const auto besideBrow = [&](float rear)
         {
-            return [this, lowest, highest, side](float v)
-            { return windscreenPoint(std::lerp(lowest, highest, v), side); };
+            return [&, rear](float u, float v)
+            {
+                const auto front = browPoint(v, side);
+                return flank.at(std::lerp(rear, -front.z, u), front.y);
+            };
         };
 
-        addUpperPanel(paint, 5, 4, tail, 0.f, 0.f, windowSpan(0.f, 1.f));
-        addUpperPanel(paint,
-                      5,
-                      3,
-                      tail,
-                      0.f,
-                      0.f,
-                      [this, side](float v) { return browPoint(v, side); });
+        flank.addGrid(paint, 5, 3, besideBrow(tail));
+        flank.addLining(1, 3, besideBrow(cabRear));
 
+        constexpr auto windowBottom = 0.09f;
+        constexpr auto windowTop = 0.92f;
+        constexpr auto windowFront = 0.1f;
+        constexpr auto frameProud = 0.006f;
         const auto windowRear = cabRear + (isVan() ? 0.35f : 0.18f);
-        addUpperPanel(black,
-                      3,
-                      2,
-                      windowRear - 0.05f,
-                      0.05f,
-                      0.006f,
-                      windowSpan(0.03f, 0.97f));
-        addUpperPanel(
-            glass, 3, 2, windowRear, 0.1f, 0.016f, windowSpan(0.09f, 0.92f));
+
+        constexpr auto overlap = 0.01f;
+
+        // From the distance forward of the windscreen's edge at the same height.
+        using Edge = std::function<float(float)>;
+        const auto fixedAt = [](float forward)
+        { return Edge {[=](float) { return forward; }}; };
+        const auto beforeWindscreen = [](float distance)
+        { return Edge {[=](float edge) { return edge - distance; }}; };
+
+        // `bottom` and `top` are shares of the way up the windscreen.
+        struct Piece
+        {
+            float bottom = 0.f;
+            float top = 1.f;
+            int rows = 1;
+            Edge rear;
+            Edge front;
+        };
+
+        const auto surfaceOf = [&](const Piece& piece, float out = 0.f)
+        {
+            return [&, out](float u, float v)
+            {
+                const auto edge =
+                    windscreenPoint(std::lerp(piece.bottom, piece.top, v), side);
+                const auto forward =
+                    std::lerp(piece.rear(-edge.z), piece.front(-edge.z), u);
+                return flank.at(forward, edge.y, out);
+            };
+        };
+
+        const auto window = Piece {.bottom = windowBottom,
+                                   .top = windowTop,
+                                   .rows = 3,
+                                   .rear = fixedAt(windowRear),
+                                   .front = beforeWindscreen(windowFront)};
+        flank.addGrid(glass, 3, window.rows, surfaceOf(window, frameProud));
+
+        const auto addWall = [&](const Piece& piece)
+        {
+            flank.addGrid(paint, 1, piece.rows, surfaceOf(piece));
+            flank.addLining(1, piece.rows, surfaceOf(piece));
+        };
+
+        auto behindWindow =
+            Piece {.rows = 4, .rear = fixedAt(tail), .front = fixedAt(windowRear)};
+        flank.addGrid(paint, 4, behindWindow.rows, surfaceOf(behindWindow));
+        behindWindow.rear = fixedAt(cabRear);
+        behindWindow.front = fixedAt(windowRear + 2.f * overlap);
+        flank.addLining(1, behindWindow.rows, surfaceOf(behindWindow));
+
+        addWall({.rows = 4,
+                 .rear = beforeWindscreen(windowFront),
+                 .front = beforeWindscreen(0.f)});
+
+        for (const auto& [bottom, top]:
+             {std::pair {0.f, windowBottom}, std::pair {windowTop, 1.f}})
+            addWall({.bottom = bottom,
+                     .top = top,
+                     .rear = fixedAt(windowRear - overlap),
+                     .front = beforeWindscreen(windowFront - overlap)});
+
+        const auto addFrame = [&](const Piece& piece)
+        { flank.addGrid(black, 1, piece.rows, surfaceOf(piece, frameProud)); };
+
+        constexpr auto frameBottom = 0.03f;
+        constexpr auto frameTop = 0.97f;
+
+        addFrame({frameBottom,
+                  frameTop,
+                  3,
+                  fixedAt(windowRear - 0.05f),
+                  fixedAt(windowRear)});
+        addFrame({frameBottom,
+                  frameTop,
+                  3,
+                  beforeWindscreen(windowFront),
+                  beforeWindscreen(0.05f)});
+        addFrame({frameBottom, windowBottom, 1, window.rear, window.front});
+        addFrame({windowTop, frameTop, 1, window.rear, window.front});
 
         const auto addUpright = [&](float forward)
         {
@@ -518,7 +650,7 @@ private:
         surfaces.addBox(
             black, place + Vec3 {side * -0.14f, -0.1f, 0.f}, {0.2f, 0.05f, 0.06f});
         surfaces.addBox(
-            glass, place + Vec3 {0.f, 0.f, 0.055f}, {0.16f, 0.27f, 0.03f});
+            mirror, place + Vec3 {0.f, 0.f, 0.055f}, {0.16f, 0.27f, 0.03f});
     }
 
     void addRearPart(const CarFinish& finish,
@@ -656,32 +788,104 @@ private:
                                 .flangeWidth = 0.03f},
                                [=](float) { return sill; });
 
-            addPanel(paint, rear, front, sill, cant, 0.f);
-            addPanel(paint, front, crest, brow + 0.052f, cant, 0.f);
+            const auto addWall =
+                [&](float from, float to, float lowest, float highest)
+            {
+                addPanel(paint, from, to, lowest, highest, 0.f);
+                flank.addLining(1,
+                                1,
+                                [&](float u, float v)
+                                {
+                                    return flank.at(std::lerp(from, to, u),
+                                                    std::lerp(lowest, highest, v));
+                                });
+            };
+
+            constexpr auto windowBottom = sill + 0.09f;
+            constexpr auto windowTop = brow - 0.06f;
+            constexpr auto frameBottom = sill + 0.05f;
+            constexpr auto frameTop = brow - 0.02f;
+            constexpr auto frameProud = 0.006f;
+            const auto frameRear = rear + 0.1f;
+            const auto frameFront = front - 0.11f;
+
+            addWall(rear, front, sill, windowBottom);
+            addWall(rear, front, windowTop, cant);
+            addWall(front, crest, brow + 0.052f, cant);
+            addPanel(
+                black, frameRear, frameFront, frameBottom, windowBottom, frameProud);
+            addPanel(black, frameRear, frameFront, windowTop, frameTop, frameProud);
 
             for (auto stripe: {0.94f, 1.3f, sill - 0.03f, brow + 0.02f})
                 addPanel(black, rear, front, stripe, stripe + 0.055f, 0.015f);
 
+            constexpr auto postWidth = 0.08f;
             const auto pitch = (front - rear - 0.24f) / numWindows;
-
-            addPanel(black,
-                     rear + 0.1f,
-                     front - 0.11f,
-                     sill + 0.05f,
-                     brow - 0.02f,
-                     0.006f);
+            const auto firstWindow = rear + 0.15f;
 
             for (auto window = 0; window < numWindows; ++window)
             {
-                const auto from = rear + 0.15f + pitch * (float) window;
+                const auto from = firstWindow + pitch * (float) window;
                 addPanel(glass,
                          from,
-                         from + pitch - 0.08f,
-                         sill + 0.09f,
-                         brow - 0.06f,
-                         0.016f);
+                         from + pitch - postWidth,
+                         windowBottom,
+                         windowTop,
+                         frameProud);
             }
+
+            for (auto post = 0; post <= numWindows; ++post)
+            {
+                const auto windowAhead = firstWindow + pitch * (float) post;
+                const auto from = post == 0 ? rear : windowAhead - postWidth;
+                const auto to = post == numWindows ? front : windowAhead;
+
+                addWall(from, to, windowBottom, windowTop);
+                addPanel(black,
+                         std::max(from, frameRear),
+                         std::min(to, frameFront),
+                         windowBottom,
+                         windowTop,
+                         frameProud);
+            }
+
+            const auto footAt = [&](float forward, float share)
+            {
+                return carPoint(forward,
+                                side * std::lerp(halfBody - 0.18f, halfBody, share),
+                                std::lerp(cabinFloor(), sill, share));
+            };
+
+            flank.addLining(1,
+                            1,
+                            [&](float u, float v)
+                            { return footAt(std::lerp(rear, front, u), v); });
+
+            // Where the cab, which is narrower, meets the body.
+            surfaces.addGrid(
+                lining,
+                1,
+                8,
+                carPoint(-1.f, 0.f, 0.f),
+                [&](float u, float v)
+                {
+                    const auto up = std::lerp(cabinFloor(), brow + 0.07f, v);
+                    constexpr auto overlap = 0.01f;
+                    const auto inner = cabHalfWidthAt(up) - overlap;
+                    return carPoint(front, side * std::lerp(inner, halfBody, u), up);
+                });
         }
+
+        surfaces.addGrid(lining,
+                         1,
+                         1,
+                         {0.f, 1.f, 0.f},
+                         [&](float u, float v)
+                         {
+                             return carPoint(std::lerp(rear, front, u),
+                                             (2.f * v - 1.f) * (halfBody - 0.18f),
+                                             cabinFloor());
+                         });
 
         const auto roofAt = [=](float across)
         {
@@ -689,32 +893,37 @@ private:
                    - (roof - cant - 0.018f) * std::pow(std::abs(across), 12.f);
         };
 
-        surfaces.addGrid(paint,
-                         1,
-                         14,
-                         {0.f, 1.f, 0.f},
-                         [&](float u, float v)
-                         {
-                             const auto across = 2.f * v - 1.f;
-                             return carPoint(std::lerp(rear, crest, u),
-                                             across * halfBody,
-                                             roofAt(across));
-                         });
+        const auto roofSurface = [&](float u, float v)
+        {
+            const auto across = 2.f * v - 1.f;
+            return carPoint(
+                std::lerp(rear, crest, u), across * halfBody, roofAt(across));
+        };
+
+        surfaces.addGrid(paint, 1, 14, {0.f, 1.f, 0.f}, roofSurface);
+        surfaces.addGrid(lining, 1, 14, {0.f, -1.f, 0.f}, roofSurface);
 
         const auto addEnd = [&](float end, float forward, float lowest)
         {
-            surfaces.addGrid(paint,
-                             14,
-                             1,
-                             carPoint(end, 0.f, 0.f),
-                             [&](float u, float v)
-                             {
-                                 const auto across = 2.f * u - 1.f;
-                                 return carPoint(
-                                     forward,
-                                     across * halfBody,
-                                     std::lerp(lowest, roofAt(across), v));
-                             });
+            const auto wall = [&](float u, float v)
+            {
+                const auto across = 2.f * u - 1.f;
+                return carPoint(forward,
+                                across * halfBody,
+                                std::lerp(lowest, roofAt(across), v));
+            };
+
+            surfaces.addGrid(paint, 14, 1, carPoint(end, 0.f, 0.f), wall);
+
+            // In front of what sticks through the wall.
+            constexpr auto thickness = 0.05f;
+            surfaces.addGrid(
+                lining,
+                14,
+                1,
+                carPoint(-end, 0.f, 0.f),
+                [&](float u, float v)
+                { return wall(u, v) - carPoint(end * thickness, 0.f, 0.f); });
 
             surfaces.addBox(
                 dullRed, carPoint(forward, 0.f, cant + 0.03f), {1.6f, 0.13f, 0.03f});
@@ -727,15 +936,30 @@ private:
         addEnd(1.f, crest, brow + 0.052f);
         addEnd(-1.f, rear, bottom);
 
+        // Dark behind the glass, since the rear wall is closed.
+        const auto addRearWindow = [&](const Vec3& middle, const Vec3& size)
+        {
+            surfaces.addBox(hollow, middle, size);
+            surfaces.addGrid(glass,
+                             1,
+                             1,
+                             carPoint(-1.f, 0.f, 0.f),
+                             [&](float u, float v)
+                             {
+                                 return middle
+                                        + Vec3 {(u - 0.5f) * size.x,
+                                                (v - 0.5f) * size.y,
+                                                0.5f * size.z + 0.004f};
+                             });
+        };
+
         for (auto side: {-1.f, 1.f})
-            surfaces.addBox(
-                glass, carPoint(rear, side * 0.7f, 1.86f), {0.42f, 0.66f, 0.03f});
+            addRearWindow(carPoint(rear, side * 0.7f, 1.86f), {0.42f, 0.66f, 0.03f});
 
         surfaces.addBox(black, carPoint(rear, 0.f, 1.45f), {0.9f, 1.62f, 0.02f});
         surfaces.addBox(
             paint, carPoint(rear - 0.005f, 0.f, 1.45f), {0.86f, 1.58f, 0.02f});
-        surfaces.addBox(
-            glass, carPoint(rear - 0.01f, 0.f, 1.86f), {0.66f, 0.62f, 0.03f});
+        addRearWindow(carPoint(rear - 0.01f, 0.f, 1.86f), {0.66f, 0.62f, 0.03f});
         surfaces.addBox(black,
                         carPoint(rear - 0.03f, 0.f, 0.5f),
                         {2.f * halfBody, 0.24f, 0.14f});
@@ -795,6 +1019,7 @@ public:
             addFlank(side);
 
         addRear();
+        addCab();
         surfaces.addBox(hollow,
                         carPoint(-0.08f, 0.f, 0.49f),
                         {1.35f, 0.32f, size.length - 0.61f});
@@ -805,6 +1030,11 @@ private:
     static constexpr auto sill = 1.427f;
     static constexpr auto bodyBottom = 0.423f;
     static constexpr auto noseHalfWidthInset = 0.114f;
+
+    // Of the cab, forward of the middle. The wall is behind the driver.
+    static constexpr auto doorRear = 1.14f;
+    static constexpr auto partition = 1.f;
+    static constexpr auto cabinFloor = 0.95f;
 
     Vec3 windscreenPoint(float across, float share) const
     {
@@ -834,6 +1064,45 @@ private:
         return halfWidth - noseHalfWidthInset * share;
     }
 
+    // The inside, but for what is around its windows.
+    void addCab() const
+    {
+        addCabinWell(surfaces,
+                     {.rear = partition,
+                      .front = post,
+                      .floor = cabinFloor,
+                      .halfWidthAtFloor = halfWidth - 0.1f,
+                      .sideRim = [this](float forward, float side)
+                      { return carPoint(forward, side * halfWidth, sill); },
+                      .frontRim = [this](float across)
+                      { return windscreenPoint(across, 0.f); }});
+
+        surfaces.addGrid(lining,
+                         14,
+                         1,
+                         carPoint(1.f, 0.f, 0.f),
+                         [&](float u, float v)
+                         {
+                             const auto across = 2.f * u - 1.f;
+                             return carPoint(
+                                 partition,
+                                 across * halfWidth,
+                                 std::lerp(cabinFloor, roofAt(across), v));
+                         });
+
+        surfaces.addGrid(lining,
+                         1,
+                         14,
+                         {0.f, -1.f, 0.f},
+                         [&](float u, float v)
+                         {
+                             const auto across = 2.f * v - 1.f;
+                             return carPoint(std::lerp(partition, brow, u),
+                                             across * halfWidth,
+                                             roofAt(across));
+                         });
+    }
+
     void addRoofAndWindscreen() const
     {
         const auto forwards = carPoint(1.f, 0.f, 0.f);
@@ -850,18 +1119,16 @@ private:
                                              roofAt(across));
                          });
 
-        surfaces.addGrid(paint,
-                         14,
-                         2,
-                         forwards,
-                         [&](float u, float v)
-                         {
-                             const auto across = 2.f * u - 1.f;
-                             const auto from = windscreenPoint(across, 1.f);
-                             const auto to =
-                                 carPoint(brow, halfWidth * across, roofAt(across));
-                             return from + (to - from) * v;
-                         });
+        const auto aboveWindscreen = [&](float u, float v)
+        {
+            const auto across = 2.f * u - 1.f;
+            const auto from = windscreenPoint(across, 1.f);
+            const auto to = carPoint(brow, halfWidth * across, roofAt(across));
+            return from + (to - from) * v;
+        };
+
+        surfaces.addGrid(paint, 14, 2, forwards, aboveWindscreen);
+        surfaces.addGrid(lining, 14, 2, -forwards, aboveWindscreen);
 
         const auto pane = [&](float u, float v)
         { return windscreenPoint(2.f * u - 1.f, v); };
@@ -1008,6 +1275,16 @@ private:
                               std::lerp(lowerTop, top.y, v));
                       });
 
+        // What is painted has a lining.
+        const auto addAroundWindow =
+            [&](const CarFinish& finish, const CarSurfaces::Surface& surface)
+        {
+            flank.addGrid(finish, 1, 1, surface);
+
+            if (finish.part == CarPart::Paint)
+                flank.addLining(1, 1, surface);
+        };
+
         // Its front edge follows the windscreen.
         const auto addUpper = [&](const CarFinish& finish,
                                   float from,
@@ -1016,10 +1293,8 @@ private:
                                   float high,
                                   float out)
         {
-            flank.addGrid(
+            addAroundWindow(
                 finish,
-                1,
-                1,
                 [&](float u, float v)
                 {
                     const auto front =
@@ -1029,12 +1304,70 @@ private:
                 });
         };
 
-        addUpper(paint, rear, 0.f, 0.f, 1.f, 0.f);
+        // Parallel to the windscreen on both sides.
+        const auto addPost = [&](const CarFinish& finish,
+                                 float beforeRear,
+                                 float beforeFront,
+                                 float low,
+                                 float high,
+                                 float out)
+        {
+            addAroundWindow(finish,
+                            [&](float u, float v)
+                            {
+                                const auto front =
+                                    windscreenPoint(side, std::lerp(low, high, v));
+                                return flank.at(
+                                    -front.z - std::lerp(beforeRear, beforeFront, u),
+                                    front.y,
+                                    out);
+                            });
+        };
+
+        constexpr auto windowBottom = 0.06f;
+        constexpr auto windowTop = 0.94f;
+        constexpr auto frameBottom = 0.02f;
+        constexpr auto frameTop = 0.98f;
+        constexpr auto windowFront = 0.1f;
+        constexpr auto frameFront = 0.05f;
+        constexpr auto frameProud = 0.008f;
+        constexpr auto windowRear = doorRear + 0.11f;
+        constexpr auto frameRear = doorRear + 0.05f;
+
+        addPanel(paint, rear, windowRear, sill, header, 0.f);
         addPanel(paint, rear, brow, header, roofEdge, 0.f);
 
-        const auto doorRear = 1.14f;
-        addUpper(black, doorRear + 0.05f, 0.05f, 0.02f, 0.98f, 0.008f);
-        addUpper(glass, doorRear + 0.11f, 0.1f, 0.06f, 0.94f, 0.02f);
+        const auto addInside = [&](float from, float to, float low, float high)
+        {
+            flank.addLining(1,
+                            1,
+                            [&](float u, float v)
+                            {
+                                return flank.at(std::lerp(from, to, u),
+                                                std::lerp(low, high, v));
+                            });
+        };
+
+        addInside(partition, windowRear, sill, header);
+        addInside(partition, brow, header, roofEdge);
+
+        addUpper(paint, windowRear, windowFront, 0.f, windowBottom, 0.f);
+        addUpper(paint, windowRear, windowFront, windowTop, 1.f, 0.f);
+        addPost(paint, windowFront, 0.f, 0.f, 1.f, 0.f);
+
+        addPanel(black,
+                 frameRear,
+                 windowRear,
+                 std::lerp(sill, header, frameBottom),
+                 std::lerp(sill, header, frameTop),
+                 frameProud);
+        addUpper(
+            black, windowRear, windowFront, frameBottom, windowBottom, frameProud);
+        addUpper(black, windowRear, windowFront, windowTop, frameTop, frameProud);
+        addPost(black, windowFront, frameFront, frameBottom, frameTop, frameProud);
+
+        addUpper(
+            glass, windowRear, windowFront, windowBottom, windowTop, frameProud);
         addPanel(black, doorRear, doorRear + 0.02f, 0.5f, header, 0.01f);
 
         addPanel(

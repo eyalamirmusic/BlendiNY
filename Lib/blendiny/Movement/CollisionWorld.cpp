@@ -153,6 +153,20 @@ bool isBetweenStreets(const eacp::Vector<World::SohoStreet>& streets, float posi
 
     return false;
 }
+
+bool isWithinStreets(const eacp::Vector<World::SohoStreet>& streets, double position)
+{
+    constexpr auto tolerance = 0.003;
+
+    if (streets.empty())
+        return false;
+
+    auto& first = streets.front();
+    auto& last = streets.back();
+
+    return position >= first.centre - first.halfWidth - tolerance
+           && position <= last.centre + last.halfWidth + tolerance;
+}
 } // namespace
 
 CollisionWorld::CollisionWorld(GroundLevels groundToUse,
@@ -203,6 +217,12 @@ bool CollisionWorld::isBuildingLot(PointXZ point) const
     return (found && found->surface == (int) World::Surface::Land)
            || (isBetweenStreets(sohoNorthSouthStreets, point.x)
                && isBetweenStreets(sohoEastWestStreets, point.z));
+}
+
+bool CollisionWorld::isInSoho(PlanVector point) const
+{
+    return isWithinStreets(sohoNorthSouthStreets, point.x)
+           && isWithinStreets(sohoEastWestStreets, point.z);
 }
 
 float CollisionWorld::floorHeight(PointXZ point) const

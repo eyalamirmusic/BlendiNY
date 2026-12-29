@@ -10,31 +10,13 @@ struct FlyingCameraSettings
     float nearPlane = 0.09f;
     float farPlane = std::numeric_limits<float>::infinity();
 
-    float radiansPerLookCount = 0.0022f;
-    float maxPitch = eacp::Maths::radians(89.f);
+    float lookRadiansPerCountAndFovDegree = 0.000039f;
+    float maxPitch = eacp::Maths::radians(89.1f);
 
-    // Metres per second.
-    float minSpeed = 2.f;
-    float maxSpeed = 2000.f;
-
-    float fastFactor = 5.f;
-    float speedFactorPerStep = 1.2f;
-};
-
-// One frame of input, free of any window or device.
-struct FlyingCameraInput
-{
-    // -1 to 1 along the view's own axes: x right, y up, z forward.
-    Vec3 move;
-
-    // Pointer movement since the last frame, x right and y down.
-    Vec2 look;
-
-    // Wheel notches since the last frame; positive speeds up.
-    float speedSteps = 0.f;
-
-    bool fast = false;
-    float seconds = 0.f;
+    // The limits of zoomByWheel().
+    float narrowestFov = eacp::Maths::radians(22.f);
+    float widestFov = eacp::Maths::radians(85.f);
+    float zoomRadiansPerWheelPixel = eacp::Maths::radians(0.032f);
 };
 
 // Angles are in radians: yaw 0 looks uptown (-z) and grows clockwise seen from
@@ -44,17 +26,23 @@ class FlyingCamera
 public:
     explicit FlyingCamera(const FlyingCameraSettings& settingsToUse = {});
 
-    void update(const FlyingCameraInput& input);
+    // Turns by pointer movement, x right and y down.
+    void look(const Vec2& counts);
 
     void setPosition(const Vec3& newPosition);
     void setDirection(float newYaw, float newPitch);
-    void setSpeed(float metresPerSecond);
+    void setVerticalFov(float radians);
+
+    // Positive pixels widen the view, as when a browser page scrolls down.
+    void zoomByWheel(float pixels);
 
     const Vec3& getPosition() const { return position; }
     float getYaw() const { return yaw; }
     float getPitch() const { return pitch; }
-    float getSpeed() const { return speed; }
     float getVerticalFov() const { return settings.verticalFov; }
+
+    // The narrower the view, the finer the look.
+    float getRadiansPerLookCount() const;
 
     Vec3 getForward() const;
     Vec3 getRight() const;
@@ -72,6 +60,5 @@ private:
     Vec3 position {0.f, 250.f, 600.f};
     float yaw = 0.f;
     float pitch = eacp::Maths::radians(-12.f);
-    float speed = 80.f;
 };
 } // namespace blendiny::View

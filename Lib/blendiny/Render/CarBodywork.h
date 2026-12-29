@@ -8,6 +8,8 @@ namespace CarFinishes
 {
 constexpr auto paint = CarFinish {};
 constexpr auto glass = CarFinish {CarPart::Glass, 0x364754u};
+constexpr auto mirror = CarFinish {CarPart::Mirror, 0x364754u};
+constexpr auto lining = carTrim(0x343434u);
 constexpr auto headLamp = CarFinish {CarPart::HeadLamp, 0xced9ddu};
 constexpr auto tailLamp = CarFinish {CarPart::TailLamp, 0x8a1512u};
 constexpr auto taxiSign = CarFinish {CarPart::TaxiSign, 0xf5f1e1u};
@@ -45,6 +47,9 @@ public:
                  int across,
                  const CarSurfaces::Surface& surface) const;
 
+    // The same places, seen from inside the vehicle.
+    void addLining(int along, int across, const CarSurfaces::Surface& surface) const;
+
     struct WheelArch
     {
         float axle = 0.f;
@@ -70,6 +75,26 @@ private:
     HalfWidth halfWidth;
     float side;
 };
+
+// What is below the windows inside a cabin: its floor, the insides of its doors and
+// its front and rear walls. Distances are forward of the vehicle's middle.
+struct CabinWell
+{
+    float rear = 0.f;
+    float front = 0.f;
+    float floor = 0.f;
+    float halfWidthAtFloor = 0.f;
+
+    // The upper edge on both sides, by the distance forward and the side, and those
+    // at the front and the rear, by the share from -1 on the left to 1 on the right.
+    std::function<Vec3(float, float)> sideRim;
+    std::function<Vec3(float)> frontRim;
+
+    // Without it, there is no rear wall.
+    std::function<Vec3(float)> rearRim;
+};
+
+void addCabinWell(CarSurfaces& surfaces, const CabinWell& well);
 
 struct CarWheelPlace
 {

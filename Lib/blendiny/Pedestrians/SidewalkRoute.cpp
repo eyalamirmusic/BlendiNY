@@ -5,6 +5,7 @@
 
 #include "Decimetres.h"
 #include "PersonHash.h"
+#include "WalkerSpacing.h"
 
 #include <blendiny/Traffic/LaneRandom.h>
 
@@ -16,19 +17,10 @@ namespace blendiny::Pedestrians
 {
 namespace
 {
-constexpr auto routeSeedOffset = 3924577u;
 constexpr auto ticketSeedOffset = 57289u;
-
-// Metres between walkers, by how busy the route is.
-constexpr auto spacings = std::array {63.0, 31.0, 23.8, 18.82, 15.0};
 
 constexpr auto slowestSpeed = 1.225;
 constexpr auto speedRange = 0.332;
-
-double spacingOf(int route)
-{
-    return spacings[(std::uint32_t) route % spacings.size()];
-}
 
 void addLegs(SidewalkRoute& route, const World::SidewalkSection& section)
 {
@@ -66,7 +58,7 @@ void SidewalkRoute::include(World::PointXZ point)
 
 void SidewalkRoute::populate(double spacing)
 {
-    seed = personHash((std::uint32_t) id + routeSeedOffset);
+    seed = routeSeedOf(id);
 
     auto wanted = std::floor(streamLength() / spacing + 0.5);
     walkersPerStream = std::max(1, (int) wanted);
@@ -114,7 +106,7 @@ SidewalkRoute joinSections(const RouteSections& sections)
             route.include(point);
     }
 
-    route.populate(spacingOf(route.id));
+    route.populate(walkerSpacingOf(route.id));
     return route;
 }
 } // namespace blendiny::Pedestrians

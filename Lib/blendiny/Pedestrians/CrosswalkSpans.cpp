@@ -77,6 +77,7 @@ std::optional<CrosswalkSpan> spanOf(const World::RoadMarking& marking)
     span.start = -span.halfLength;
     span.end = span.halfLength;
     span.halfDepth = marking.length * 0.5;
+    span.demand = crossingDemandAt(span.centre, span.halfDepth);
 
     auto isCrosstown = std::abs(across.x) > std::abs(across.z);
     span.axis = isCrosstown ? StreetAxis::Crosstown : StreetAxis::Uptown;
@@ -206,7 +207,10 @@ eacp::Vector<CrosswalkSpan> sohoCrosswalkSpans(const World::Soho& soho)
 
     auto spans = eacp::Vector<CrosswalkSpan> {};
 
-    auto add = [&](PlanVector centre, StreetAxis axis, double halfRoad)
+    auto add = [&](PlanVector centre,
+                   StreetAxis axis,
+                   double halfRoad,
+                   const CrossingDemand& demand)
     {
         auto isCrosstown = axis == StreetAxis::Crosstown;
         spans.add({.centre = centre,
@@ -216,6 +220,7 @@ eacp::Vector<CrosswalkSpan> sohoCrosswalkSpans(const World::Soho& soho)
                    .end = halfRoad,
                    .halfDepth = halfDepth,
                    .axis = axis,
+                   .demand = demand,
                    .mayLeaveRoutes = true});
     };
 
@@ -226,6 +231,7 @@ eacp::Vector<CrosswalkSpan> sohoCrosswalkSpans(const World::Soho& soho)
                 (double) avenue.halfWidth - World::Soho::northSouthPavementWidth;
             auto halfStreet =
                 (double) street.halfWidth - World::Soho::eastWestPavementWidth;
+            auto demand = sohoCrossingDemandAt({avenue.centre, street.centre});
 
             for (auto side: {-1.0, 1.0})
             {
@@ -236,12 +242,14 @@ eacp::Vector<CrosswalkSpan> sohoCrosswalkSpans(const World::Soho& soho)
                     add({avenue.centre,
                          street.centre + side * (halfStreet + metresFromRoad)},
                         StreetAxis::Crosstown,
-                        halfAvenue);
+                        halfAvenue,
+                        demand);
 
                 add({avenue.centre + side * (halfAvenue + metresFromRoad),
                      street.centre},
                     StreetAxis::Uptown,
-                    halfStreet);
+                    halfStreet,
+                    demand);
             }
         }
 

@@ -3,6 +3,7 @@ nano_add_executable(RenderTests
             BakedLightTests.cpp
             BouncedLightTests.cpp
             CarDetailTests.cpp
+            CarGlassTests.cpp
             CarRendererTests.cpp
             CarShadowTests.cpp
             CarShapesTests.cpp

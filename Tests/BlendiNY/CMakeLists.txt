@@ -5,6 +5,7 @@ nano_add_executable(BlendiNYTests
             CarBodyTests.cpp
             CarAmongPeopleTests.cpp
             CityContactTests.cpp
+            CityControlsTests.cpp
             CityPeopleTests.cpp
             CitySidestepsTests.cpp
             CitySoundTests.cpp
@@ -12,6 +13,7 @@ nano_add_executable(BlendiNYTests
             CreditsLayoutTests.cpp
             CreditsScreenTests.cpp
             DrivingAtLandmarksTests.cpp
+            FlightKeysTests.cpp
             OptionsTests.cpp
             PlayerInTrafficTests.cpp
             PushedParkedCarsTests.cpp
@@ -21,11 +23,14 @@ nano_add_executable(BlendiNYTests
             WalkersAtTheArchTests.cpp
             WalkersAtTheMuseumTests.cpp
             ${BLENDINY_APP_DIR}/CarBody.cpp
+            ${BLENDINY_APP_DIR}/CityControls.cpp
             ${BLENDINY_APP_DIR}/CityPeople.cpp
             ${BLENDINY_APP_DIR}/CitySound.cpp
             ${BLENDINY_APP_DIR}/CityTraffic.cpp
             ${BLENDINY_APP_DIR}/CreditsLayout.cpp
             ${BLENDINY_APP_DIR}/CreditsScreen.cpp
+            ${BLENDINY_APP_DIR}/FlightKeys.cpp
+            ${BLENDINY_APP_DIR}/HeldKeys.cpp
             ${BLENDINY_APP_DIR}/LoadedCity.cpp
             ${BLENDINY_APP_DIR}/MovedParkedCars.cpp
             ${BLENDINY_APP_DIR}/Options.cpp

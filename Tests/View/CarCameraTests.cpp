@@ -118,22 +118,22 @@ bool isSamePose(const CameraPose& a, const CameraPose& b)
            && a.roll == b.roll && a.verticalFov == b.verticalFov;
 }
 
-bool isLensInsideBuilding(const CollisionWorld& world, const CameraPose& camera)
+bool isWithinReach(const CameraPose& camera, const CarPose& car)
 {
-    constexpr auto lensRadius = 0.14;
-    constexpr auto numDirections = 8;
+    constexpr auto tolerance = 0.002;
+    auto distance = distanceOnPlan(camera, car);
 
-    for (auto direction = 0; direction < numDirections; ++direction)
-    {
-        auto angle = 2.0 * pi * direction / numDirections;
-        auto x = (float) (camera.position.x + lensRadius * std::sin(angle));
-        auto z = (float) (camera.position.z + lensRadius * std::cos(angle));
+    return distance > 2.76 - tolerance && distance < 7.01 + tolerance;
+}
 
-        if (world.isInsideBuilding({x, z}))
-            return true;
-    }
+float degreesOf(const CameraPose& camera)
+{
+    return eacp::Maths::degrees(camera.verticalFov);
+}
 
-    return world.isInsideBuilding({camera.position.x, camera.position.z});
+bool seesDegrees(const CameraPose& camera, double degrees)
+{
+    return nearlyEqual(degreesOf(camera), (float) degrees, 0.001f);
 }
 
 struct Drive
@@ -154,8 +154,8 @@ struct Drive
                        .speed = car.speed,
                        .look = look,
                        .seconds = seconds});
-        staysOutside =
-            staysOutside && !isLensInsideBuilding(world, camera.getPose());
+        staysWithinReach =
+            staysWithinReach && isWithinReach(camera.getPose(), car.pose());
     }
 
     void advanceFor(double seconds, const DriverInput& input, int framesPerSecond)
@@ -169,7 +169,7 @@ struct Drive
     const CollisionWorld& world;
     Car car;
     CarCamera camera;
-    bool staysOutside = true;
+    bool staysWithinReach = true;
 };
 
 auto tBehind = test("CarCamera/chasesFromBehindAndAbove") = []
@@ -188,78 +188,152 @@ auto tBehind = test("CarCamera/chasesFromBehindAndAbove") = []
     check(nearlyEqual(pose.verticalFov, eacp::Maths::radians(54.f)));
 };
 
-auto tAlley = test("CarCamera/staysOutOfTheWallsOfANarrowAlley") = []
+// Samples lie 2.95 m behind the car and every 0.64 m from there. The camera stops
+// 0.54 m before the first one inside the building.
+auto tObstruction = test("CarCamera/stopsBeforeTheFirstSampleInsideAWall") = []
 {
     auto world = alleyWorld();
+    auto distanceWithWallAt = [&](double toWall)
+    {
+        auto car = poseAt(40.0 + toWall, 80.0, eastwards);
+        return distanceOnPlan(CarCamera {world, car}.getPose(), car);
+    };
 
-    for (auto framesPerSecond: frameRates)
-        for (auto steering: {-1.0, -0.3, 0.0, 0.3, 1.0})
-        {
-            auto drivingIn = Drive {world, carAt(120.0, 80.0, -eastwards, 8.0)};
-            drivingIn.advanceFor(
-                8.0, {.throttle = 0.6, .steering = steering * 0.1}, framesPerSecond);
-            drivingIn.advanceFor(
-                8.0, {.brake = 1.0, .steering = steering}, framesPerSecond);
-            check(drivingIn.staysOutside);
-
-            auto reversingIn = Drive {world, carAt(110.0, 80.0, eastwards)};
-            reversingIn.advanceFor(
-                20.0, {.brake = 1.0, .steering = steering * 0.05}, framesPerSecond);
-            reversingIn.advanceFor(
-                6.0, {.throttle = 1.0, .steering = steering}, framesPerSecond);
-            check(reversingIn.staysOutside);
-        }
+    check(std::abs(distanceWithWallAt(8.0) - 6.45) < 0.002);
+    check(std::abs(distanceWithWallAt(6.0) - 5.61) < 0.002);
+    check(std::abs(distanceWithWallAt(5.0) - 4.97) < 0.002);
+    check(std::abs(distanceWithWallAt(3.0) - 3.05) < 0.002);
+    check(std::abs(distanceWithWallAt(2.9) - 2.76) < 0.002);
+    check(std::abs(distanceWithWallAt(2.3) - 2.76) < 0.002);
 };
 
-auto tDeadEnd = test("CarCamera/comesCloserWhileReversingToAWall") = []
+auto tRaised = test("CarCamera/risesByWhatAWallTakesFromItsDistance") = []
+{
+    auto world = alleyWorld();
+    auto car = poseAt(42.3, 80.0, eastwards);
+    auto pose = CarCamera {world, car}.getPose();
+    auto floor = world.floorHeight({(float) car.x, (float) car.z});
+    auto height = 2.36 + 0.26 * (6.45 - 2.76);
+
+    check(nearlyEqual(pose.position.y, (float) (floor + height), 0.001f));
+    check(nearlyEqual(
+        pose.pitch, (float) -std::atan2(height - 0.78, 2.76 + 0.92), 0.0001f));
+};
+
+auto tDeadEnd = test("CarCamera/keepsItsShortestDistanceWhileReversingToAWall") = []
 {
     auto world = alleyWorld();
 
     for (auto framesPerSecond: frameRates)
     {
         auto drive = Drive {world, carAt(60.0, 80.0, eastwards)};
-        auto farthestStep = 0.0;
+        drive.advanceFor(12.0, {.brake = 1.0}, framesPerSecond);
 
-        for (auto frame = 0; frame < 12 * framesPerSecond; ++frame)
-        {
-            auto before = drive.camera.getPose().position;
-            drive.advance({.brake = 1.0}, framesPerSecond);
-            auto after = drive.camera.getPose().position;
-            farthestStep = std::max(farthestStep, distanceBetween(before, after));
-        }
-
-        auto toWall = drive.car.x - (flatX + 40.0);
-        check(toWall < 2.4);
-        check(drive.staysOutside);
-        check(distanceOnPlan(drive.camera.getPose(), drive.car.pose()) < toWall);
-        check(farthestStep < 1.5 * Car::maxReverseSpeed / framesPerSecond);
+        auto distance = distanceOnPlan(drive.camera.getPose(), drive.car.pose());
+        check(drive.car.x - (flatX + 40.0) < 2.4);
+        check(drive.staysWithinReach);
+        check(std::abs(distance - CarCamera::shortestDistance) < 0.002);
     }
 };
 
-auto tLookAround = test("CarCamera/staysOutsideWhileLookingAroundInTheAlley") = []
+auto tFieldOfView = test("CarCamera/seesMoreInANarrowWindowAndWhenFast") = []
 {
-    auto world = alleyWorld();
-    auto isOutside = true;
+    auto world = openWorld();
+    auto car = poseAt(80.0, 80.0, 0.0);
+    auto camera = CarCamera {world, car};
 
-    for (auto x = 42.3; x < 110.0; x += 1.7)
+    auto degreesIn = [&](CarView view, double aspectRatio, double speed)
     {
-        auto camera = CarCamera {world, poseAt(x, 80.0, eastwards)};
+        camera.setView(view);
+        camera.setAspectRatio(aspectRatio);
+        camera.update(world, {.car = car, .speed = speed, .seconds = 1.0 / 60.0});
+        return degreesOf(camera.getPose());
+    };
 
-        for (auto turn = 0; turn < 200; ++turn)
-        {
-            auto pitching = turn % 40 < 20 ? 25.f : -25.f;
-            camera.update(world,
-                          {.car = poseAt(x, 80.0, eastwards),
-                           .look = {31.f, pitching},
-                           .seconds = 1.0 / 60.0});
-            isOutside = isOutside && !isLensInsideBuilding(world, camera.getPose());
-        }
+    auto isAbout = [](float degrees, double expected)
+    { return nearlyEqual(degrees, (float) expected, 0.001f); };
+
+    for (auto wide: {1.36, 16.0 / 9.0, 3.5})
+    {
+        check(isAbout(degreesIn(CarView::Chase, wide, 0.0), 54.0));
+        check(isAbout(degreesIn(CarView::Chase, wide, 10.0), 55.8));
+        check(isAbout(degreesIn(CarView::Chase, wide, -30.0), 57.0));
+        check(isAbout(degreesIn(CarView::Driver, wide, 30.0), 65.0));
+        check(isAbout(degreesIn(CarView::Hood, wide, 0.0), 66.0));
+        check(isAbout(degreesIn(CarView::Hood, wide, 30.0), 69.0));
     }
 
-    check(isOutside);
+    check(isAbout(degreesIn(CarView::Chase, 0.5, 0.0), 54.0 + 0.86 * 26.0));
+    check(isAbout(degreesIn(CarView::Driver, 0.5, 0.0), 65.0 + 0.86 * 26.0));
+    check(isAbout(degreesIn(CarView::Hood, 0.5, 30.0), 91.0));
+
+    degreesIn(CarView::Chase, 2.0, 0.0);
+    camera.setAspectRatio(1.0);
+    check(seesDegrees(camera.getPose(), 54.0 + 0.36 * 26.0));
 };
 
-auto tSoho = test("CarCamera/staysOutOfBuildingsAllOverSoho") = []
+auto tZoom = test("CarCamera/zoomsWithinLimitsUntilTheViewChanges") = []
+{
+    auto world = openWorld();
+    auto car = poseAt(80.0, 80.0, 0.0);
+    auto camera = CarCamera {world, car};
+
+    auto degreesAfter = [&](double wheelPixels)
+    {
+        camera.zoom(wheelPixels);
+        camera.update(world, {.car = car, .seconds = 1.0 / 60.0});
+        return (double) degreesOf(camera.getPose());
+    };
+
+    check(std::abs(degreesAfter(100.0) - 56.1) < 0.001);
+    check(std::abs(degreesAfter(-200.0) - 51.9) < 0.001);
+    check(std::abs(degreesAfter(1.0e5) - 73.0) < 0.001);
+    check(std::abs(degreesAfter(-1.0e5) - 37.0) < 0.001);
+    check(std::abs(degreesAfter(100.0) - 39.1) < 0.001);
+
+    camera.showNextView();
+    check(std::abs(degreesAfter(0.0) - 65.0) < 0.001);
+    check(std::abs(degreesAfter(1.0e5) - 84.0) < 0.001);
+
+    camera.snapTo(world, car);
+    check(seesDegrees(camera.getPose(), 65.0));
+};
+
+auto tLookPerCount = test("CarCamera/looksFartherPerCountWhenItSeesMore") = []
+{
+    auto world = openWorld();
+    auto car = poseAt(80.0, 80.0, 0.0);
+
+    auto check100Counts = [&](CarView view, double wheelPixels, double degrees)
+    {
+        auto camera = CarCamera {world, car};
+        camera.setView(view);
+        camera.zoom(wheelPixels);
+        camera.update(world, {.car = car, .seconds = 1.0 / 60.0});
+        auto before = camera.getPose();
+
+        camera.update(world,
+                      {.car = car, .look = {100.f, 0.f}, .seconds = 1.0 / 60.0});
+        auto turned = camera.getPose().yaw - before.yaw;
+        check(nearlyEqual(turned, (float) (100.0 * degrees * 0.000039), 0.00001f));
+
+        if (view == CarView::Chase)
+            return;
+
+        camera.update(world,
+                      {.car = car, .look = {0.f, 100.f}, .seconds = 1.0 / 60.0});
+        auto lowered = before.pitch - camera.getPose().pitch;
+        check(nearlyEqual(lowered, turned, 0.00001f));
+    };
+
+    check100Counts(CarView::Chase, 0.0, 54.0);
+    check100Counts(CarView::Driver, 0.0, 65.0);
+    check100Counts(CarView::Hood, 0.0, 66.0);
+    check100Counts(CarView::Chase, -500.0, 43.5);
+    check100Counts(CarView::Driver, 500.0, 75.5);
+};
+
+auto tSoho = test("CarCamera/staysWithinReachAllOverSoho") = []
 {
     auto archive = World::TileArchive::embedded();
     auto tiles = eacp::Vector<World::Tile> {};
@@ -304,7 +378,7 @@ auto tSoho = test("CarCamera/staysOutOfBuildingsAllOverSoho") = []
                 ++numShortened;
         }
 
-        check(drive.staysOutside);
+        check(drive.staysWithinReach);
     }
 
     check(numShortened > 50);
@@ -555,23 +629,23 @@ auto tLook = test("CarCamera/looksAheadAgainAfterAWhile") = []
 
             advance({}, 5.0);
             time = 0.0;
-            check(nearlyEqual(advance({200.f, 0.f}, 5.0), 0.44f, 0.001f));
+            auto turn = 200.f * degreesOf(camera.getPose()) * 0.000039f;
+            check(nearlyEqual(advance({200.f, 0.f}, 5.0), turn, 0.001f));
 
             while (time < 1.4)
-                check(nearlyEqual(advance({}, 5.0), 0.44f, 0.001f));
+                check(nearlyEqual(advance({}, 5.0), turn, 0.001f));
 
             while (time < 1.46 + 1.0)
                 advance({}, 5.0);
 
-            auto expected = 0.44 * std::exp(-3.65);
-            check(std::abs(camera.getPose().yaw - expected) < 0.01);
-            check(nearlyEqual(
-                advance({200.f, 0.f}, 0.0), (float) expected + 0.44f, 0.01f));
+            auto expected = turn * std::exp(-3.65f);
+            check(std::abs(camera.getPose().yaw - expected) < 0.01f);
+            check(nearlyEqual(advance({200.f, 0.f}, 0.0), expected + turn, 0.01f));
 
             for (auto parked = 0; parked < 5 * framesPerSecond; ++parked)
                 advance({}, 0.0);
 
-            check(camera.getPose().yaw > 0.44f);
+            check(camera.getPose().yaw > turn);
         }
 };
 

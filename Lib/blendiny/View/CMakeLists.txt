@@ -8,6 +8,7 @@ target_sources(blendiny-view PRIVATE
         CameraPose.cpp
         CarCamera.cpp
         Driver.cpp
+        Flight.cpp
         FlyingCamera.cpp
         Player.cpp)
 

@@ -84,7 +84,10 @@ class CrossingWalkers
 {
 public:
     static constexpr auto stepSeconds = 1.0 / 30.0;
+
+    // At all crossings together, when somebody comes to a quiet or a busy one.
     static constexpr auto mostWalkers = 22;
+    static constexpr auto mostWalkersWhenBusy = 31;
 
     // Views both, which must outlive it. Has no people until the first update.
     CrossingWalkers(const Crossings& crossingsToUse,
@@ -143,15 +146,25 @@ private:
 
     void refresh(World::PointXZ viewer, double citySeconds);
     void open(CrossingIndex index, double citySeconds);
+    void populateQuietLane(const Crossing& crossing,
+                           int pathIndex,
+                           CrossingLane& lane,
+                           bool isGreen);
+    void populateBusyLane(const Crossing& crossing,
+                          int pathIndex,
+                          CrossingLane& lane,
+                          bool isGreen);
 
     void
         welcome(ActiveCrossing& crossing, World::PointXZ viewer, double citySeconds);
 
-    // Null, and nobody comes, where somebody is in the way.
+    // Null, and nobody comes, where somebody is in the way or `mostInTotal` people are
+    // at the crossings already. Valid until the next one comes.
     CrossingWalker* add(const Crossing& crossing,
                         int pathIndex,
                         CrossingLane& lane,
-                        double distance);
+                        double distance,
+                        int mostInTotal);
 
     // Calls isClear() when somebody is about to set off.
     template <typename IsClear>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CarBody.h"
+#include "CityControls.h"
 #include "CityPeople.h"
 #include "CitySound.h"
 #include "CityTraffic.h"
@@ -114,7 +115,6 @@ private:
     void drawCredits(eacp::GPU::Frame& frame);
     void placeCar();
     void moveCamera(float seconds);
-    void updateDriver(const eacp::Graphics::GameInputFrame& keys, float seconds);
     void logFrames(eacp::Threads::FrameTime time);
 
     static constexpr auto samplesPerPixel = 4;
@@ -150,6 +150,7 @@ private:
     blendiny::World::Terrain terrain = blendiny::World::Terrain::embedded();
     blendiny::View::Player player;
     blendiny::View::Driver driver;
+    CityControls controls;
     std::optional<blendiny::View::CarView> firstCarView;
     CarBody carBody;
     CityTraffic traffic;
@@ -167,7 +168,6 @@ private:
     // Made when they are first shown.
     std::optional<CreditsRenderer> creditsRenderer;
 
-    float pendingSpeedSteps = 0.f;
     double recordingMilliseconds = 0.0;
     double lastLogTime = 0.0;
     int framesSinceLog = 0;

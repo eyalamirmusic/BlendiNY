@@ -257,6 +257,20 @@ auto tReach = test("Boarding/noCarAppearsForAWalkerTooFarFromAStreet") = []
     check(!street.carFor({centreX + 171.0, 80.0}, uptown).has_value());
 };
 
+auto tReachFromTheAir = test("Boarding/aStreetIsFoundFromFurtherAwayInTheAir") = []
+{
+    auto street = Street {TravelDirection::BothWays};
+    auto isFound = [&](double distance)
+    {
+        return street.streets
+            .findPlaceFromTheAir(street.world, {centreX + distance, 80.0}, uptown)
+            .has_value();
+    };
+
+    check(isFound(195.0));
+    check(!isFound(197.0));
+};
+
 auto tOnlyStreets = test("Boarding/pathsAndNarrowStreetsAreNotUsed") = []
 {
     auto walker = PlanVector {centreX + 9.0, 80.0};

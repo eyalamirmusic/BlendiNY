@@ -28,7 +28,7 @@ auto tCounts = test("CityRoutes/haveTheMeasuredWalkers") = []
 
     check(cityRoutes().getRoutes().size() == 7168);
     check(numRoutes == std::array {77, 4846, 943, 1214, 88});
-    check(numWalkers == std::array {243, 44007, 14488, 19245, 2579});
+    check(numWalkers == std::array {243, 44152, 14714, 20344, 2826});
     check(numLegs == 83170);
 };
 

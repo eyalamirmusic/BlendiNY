@@ -30,10 +30,15 @@ struct CarDetailShapes
     {
         int first = 0;
         int count = 0;
+
+        // The windows come after these.
+        int opaqueCount = 0;
     };
 
     std::span<const CarVertex> verticesOf(Traffic::VehicleShell shell) const;
+    std::span<const CarVertex> glassVerticesOf(Traffic::VehicleShell shell) const;
     std::span<const std::uint32_t> indicesOf(CarForm form) const;
+    std::span<const std::uint32_t> opaqueIndicesOf(CarForm form) const;
 
     // As in CarShapes. What a shell does not need of its share is unused.
     eacp::Vector<CarVertex> vertices;
@@ -44,6 +49,13 @@ struct CarDetailShapes
 
     // By CarForm.
     eacp::Array<IndexRun, numCarForms> indexRuns {};
+
+    // The windows once more, as triangles without indices, so that a single draw can
+    // mix all shells. Each is there from inside and then, after all of those, from
+    // outside. With back faces culled, that draws the far windows of a cabin before
+    // the near ones. What a shell does not need of its share collapses.
+    eacp::Vector<CarVertex> glassVertices;
+    int glassVerticesPerShell = 0;
 };
 
 CarDetailShapes makeCarDetailShapes();

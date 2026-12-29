@@ -46,21 +46,33 @@ struct CarStance
 };
 
 // Follows a car from behind, from the driver's seat or from its hood. The chase
-// view comes closer rather than enter a building.
+// view comes closer when a building is in the way, but never closer than
+// `shortestDistance`, even if that is inside the building.
 class CarCamera
 {
 public:
-    static constexpr auto radiansPerLookCount = 0.0022;
+    static constexpr auto shortestDistance = 2.76;
+    static constexpr auto wheelPixelsPerNotch = 100.0;
+
+    // For each degree of the vertical field of view.
+    static constexpr auto radiansPerLookCount = 0.000039;
 
     CarCamera(const Movement::CollisionWorld& world, const Movement::CarPose& car);
 
     // Also snaps when the car has moved further than it can drive in the frame.
     void update(const Movement::CollisionWorld& world, const CarCameraInput& input);
 
-    // Goes straight to the car and looks ahead, keeping the view.
+    // Goes straight to the car and looks ahead without zoom, keeping the view.
     void snapTo(const Movement::CollisionWorld& world,
                 const Movement::CarPose& car,
                 double speed = 0.0);
+
+    // Positive to see more, until the view changes. A notch of a mouse wheel is
+    // `wheelPixelsPerNotch`. Takes effect at the next update().
+    void zoom(double wheelPixels);
+
+    // The picture's width over its height. Narrow pictures see more.
+    void setAspectRatio(double newRatio);
 
     // Takes effect at the next update().
     void setView(CarView newView);
@@ -97,7 +109,8 @@ private:
     void chase(const Movement::CollisionWorld& world,
                const CarCameraInput& input,
                bool snap);
-    void rideIn(const Movement::CarPose& car);
+    void rideIn(const CarCameraInput& input);
+    void setFieldOfView(double degreesInWidePicture);
 
     CarView view = CarView::Chase;
     bool viewChanged = false;
@@ -107,6 +120,10 @@ private:
     double lookYaw = 0.0;
     double lookPitch = 0.0;
     double secondsUntilRecentring = 0.0;
+
+    double zoomDegrees = 0.0;
+    double widePictureDegrees = 0.0;
+    double aspectRatio = 16.0 / 9.0;
 
     Follower trailingYaw;
     Follower distance;

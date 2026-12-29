@@ -12,6 +12,7 @@ nano_add_executable(MovementTests
             PostsTests.cpp
             SohoWalkingTests.cpp
             StandingPlaceTests.cpp
+            StreetDirectionTests.cpp
             StruckBodiesTests.cpp
             WalkerTests.cpp
         TARGETS blendiny-movement blendiny-shapes blendiny-traffic)

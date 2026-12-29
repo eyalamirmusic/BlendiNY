@@ -25,8 +25,8 @@ struct Place
 };
 
 constexpr auto midtown = Place {{-700.f, -3900.f}, 52, 137};
-constexpr auto timesSquare = Place {{-983.f, -3974.f}, 65, 168};
-constexpr auto harlem = Place {{-1400.f, -10400.f}, 24, 76};
+constexpr auto timesSquare = Place {{-983.f, -3974.f}, 120, 262};
+constexpr auto harlem = Place {{-1400.f, -10400.f}, 29, 89};
 constexpr auto downtown = Place {{200.f, 1900.f}, 48, 118};
 constexpr auto soho = Place {{-0.15f, -73.2f}};
 

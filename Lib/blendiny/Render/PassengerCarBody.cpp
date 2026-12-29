@@ -25,6 +25,7 @@ using CarFinishes::headLamp;
 using CarFinishes::hollow;
 using CarFinishes::indicatorOn;
 using CarFinishes::lampHousing;
+using CarFinishes::lining;
 using CarFinishes::numberPlate;
 using CarFinishes::paint;
 using CarFinishes::tailLamp;
@@ -272,6 +273,7 @@ public:
         }
 
         addRoof();
+        addCabin();
         addTaxiSign();
         addEnd(1.f);
         addEnd(-1.f);
@@ -457,12 +459,13 @@ private:
                                  const Edge& to,
                                  float lowest,
                                  float highest,
-                                 float out)
+                                 float out,
+                                 float facing = 1.f)
         {
             surfaces.addGrid(finish,
                              columns,
                              rows,
-                             {side, 0.f, 0.f},
+                             {side * facing, 0.f, 0.f},
                              [&](float u, float v)
                              {
                                  return cabinPoint(std::lerp(from.base, to.base, u),
@@ -479,12 +482,21 @@ private:
                                  const Edge& to)
         { addBand(finish, columns, 3, from, to, 0.f, 1.f, 0.f); };
 
-        addPart(paint, 2, rear, rearPillar);
+        const auto addPillar = [&](const CarFinish& finish,
+                                   int columns,
+                                   const Edge& from,
+                                   const Edge& to)
+        {
+            addPart(finish, columns, from, to);
+            addBand(lining, columns, 3, from, to, 0.f, 1.f, 0.f, -1.f);
+        };
+
+        addPillar(paint, 2, rear, rearPillar);
 
         if (formOf(shell) == CarForm::Suv)
         {
             addPart(glass, 3, rearPillar, splitRear);
-            addPart(black, 1, splitRear, splitFront);
+            addPillar(black, 1, splitRear, splitFront);
             addPart(glass, 3, splitFront, middleRear);
         }
         else
@@ -492,9 +504,9 @@ private:
             addPart(glass, 4, rearPillar, middleRear);
         }
 
-        addPart(black, 1, middleRear, middleFront);
+        addPillar(black, 1, middleRear, middleFront);
         addPart(glass, 4, middleFront, frontPillar);
-        addPart(paint, 1, frontPillar, front);
+        addPillar(paint, 1, frontPillar, front);
 
         addBand(black, 6, 1, rearPillar, frontPillar, 0.f, 0.055f, proud);
         addBand(black, 6, 1, rearPillar, frontPillar, 0.94f, 0.995f, proud);
@@ -561,13 +573,80 @@ private:
 
     void addRoof() const
     {
-        surfaces.addGrid(
-            paint,
-            5,
-            6,
-            {0.f, 1.f, 0.f},
-            [&](float u, float v)
-            { return roofPoint(std::lerp(rearTop, frontTop, u), 2.f * v - 1.f); });
+        const auto roof = [&](float u, float v)
+        { return roofPoint(std::lerp(rearTop, frontTop, u), 2.f * v - 1.f); };
+
+        surfaces.addGrid(paint, 5, 6, {0.f, 1.f, 0.f}, roof);
+
+        // Hangs below the foot of a taxi's sign.
+        constexpr auto sag = 0.03f;
+        surfaces.addGrid(lining,
+                         5,
+                         6,
+                         {0.f, -1.f, 0.f},
+                         [&](float u, float v)
+                         {
+                             const auto middle =
+                                 std::sin(pi * u) * (1.f - squared(2.f * v - 1.f));
+                             return roof(u, v) - Vec3 {0.f, sag * middle, 0.f};
+                         });
+    }
+
+    void addCabin() const
+    {
+        constexpr auto aboveTheUnderbody = 0.36f;
+        constexpr auto doorThickness = 0.16f;
+
+        addCabinWell(surfaces,
+                     {.rear = rearBase,
+                      .front = frontBase,
+                      .floor = aboveTheUnderbody,
+                      .halfWidthAtFloor = 0.5f * size.width - doorThickness,
+                      .sideRim = [this](float forward, float side)
+                      { return shoulderPoint(forward, side); },
+                      .frontRim = [this](float across)
+                      { return shoulderPoint(frontBase, across); },
+                      .rearRim = [this](float across)
+                      { return shoulderPoint(rearBase, across); }});
+
+        const auto top = 2.f * size.wheelRadius + archClearance + 0.02f;
+        const auto inner = 0.5f * size.width - 2.f * wheelInset - 0.1f;
+        const auto outer = 0.5f * size.width - 0.06f;
+
+        // Over a wheel, where it reaches into the cabin.
+        const auto addHousing = [&](float axle, float side)
+        {
+            const auto reach = size.wheelRadius + archClearance;
+            const auto corner = [&](float along, float out, float up)
+            {
+                return carPoint(std::lerp(axle - reach, axle + reach, along),
+                                side * std::lerp(inner, outer, out),
+                                std::lerp(aboveTheUnderbody, top, up));
+            };
+
+            surfaces.addGrid(lining,
+                             1,
+                             1,
+                             {-side, 0.f, 0.f},
+                             [&](float u, float v) { return corner(u, 0.f, v); });
+            surfaces.addGrid(lining,
+                             1,
+                             1,
+                             {0.f, 1.f, 0.f},
+                             [&](float u, float v) { return corner(u, v, 1.f); });
+
+            for (auto end: {0.f, 1.f})
+                surfaces.addGrid(lining,
+                                 1,
+                                 1,
+                                 carPoint(2.f * end - 1.f, 0.f, 0.f),
+                                 [&](float u, float v)
+                                 { return corner(end, u, v); });
+        };
+
+        for (auto side: {-1.f, 1.f})
+            for (auto axle: {rearAxle, frontAxle})
+                addHousing(axle, side);
     }
 
     void addTaxiSign() const

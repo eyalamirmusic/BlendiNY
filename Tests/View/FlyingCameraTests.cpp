@@ -14,7 +14,6 @@ using eacp::Maths::radians;
 using eacp::Maths::transformPoint;
 
 constexpr auto aspectRatio = 16.f / 9.f;
-constexpr auto millimetre = 0.001f;
 constexpr auto screenTolerance = 0.0001f;
 
 FlyingCamera levelCameraAt(const Vec3& position)
@@ -28,15 +27,6 @@ FlyingCamera levelCameraAt(const Vec3& position)
 Vec3 project(const FlyingCamera& camera, const Vec3& point)
 {
     return transformPoint(camera.getViewProjection(aspectRatio), point);
-}
-
-Vec3 movedBy(const Vec3& move, float yaw = 0.f, float pitch = 0.f)
-{
-    auto camera = levelCameraAt({});
-    camera.setDirection(yaw, pitch);
-    camera.setSpeed(10.f);
-    camera.update({.move = move, .seconds = 1.f});
-    return camera.getPosition();
 }
 
 auto tStart = test("FlyingCamera/startsAboveSohoLookingUptownAndDown") = []
@@ -101,88 +91,58 @@ auto tDepth = test("FlyingCamera/nearerPointsHaveGreaterDepth") = []
 auto tLook = test("FlyingCamera/theViewTurnsWithThePointer") = []
 {
     auto camera = levelCameraAt({});
-    camera.update({.look = {100.f, 0.f}});
+    camera.look({100.f, 0.f});
     check(camera.getForward().x > 0.f);
     check(nearlyEqual(camera.getForward().y, 0.f));
 
     camera = levelCameraAt({});
-    camera.update({.look = {0.f, 100.f}});
+    camera.look({0.f, 100.f});
     check(camera.getForward().y < 0.f);
     check(nearlyEqual(camera.getForward().x, 0.f));
+};
+
+auto tLookByFov = test("FlyingCamera/looksFinerWhenZoomedIn") = []
+{
+    auto turnedBy100Counts = [](float fovDegrees)
+    {
+        auto camera = levelCameraAt({});
+        camera.setVerticalFov(radians(fovDegrees));
+        camera.look({100.f, 100.f});
+        check(nearlyEqual(camera.getPitch(), -camera.getYaw()));
+        return camera.getYaw();
+    };
+
+    check(nearlyEqual(turnedBy100Counts(68.f), 0.2652f, 0.00001f));
+    check(nearlyEqual(turnedBy100Counts(22.f), 0.0858f, 0.00001f));
+};
+
+auto tZoom = test("FlyingCamera/theWheelZoomsInEvenStepsWithinLimits") = []
+{
+    constexpr auto tolerance = 0.00001f;
+    auto camera = levelCameraAt({});
+    camera.setVerticalFov(radians(68.f));
+
+    camera.zoomByWheel(100.f);
+    check(nearlyEqual(camera.getVerticalFov(), radians(71.2f), tolerance));
+    camera.zoomByWheel(-200.f);
+    check(nearlyEqual(camera.getVerticalFov(), radians(64.8f), tolerance));
+
+    camera.zoomByWheel(-100000.f);
+    check(nearlyEqual(camera.getVerticalFov(), radians(22.f), tolerance));
+    camera.zoomByWheel(100000.f);
+    check(nearlyEqual(camera.getVerticalFov(), radians(85.f), tolerance));
 };
 
 auto tPitch = test("FlyingCamera/pitchStopsShortOfVertical") = []
 {
     auto camera = levelCameraAt({});
 
-    camera.update({.look = {0.f, -100000.f}});
-    check(nearlyEqual(camera.getPitch(), radians(89.f)));
+    camera.look({0.f, -100000.f});
+    check(nearlyEqual(camera.getPitch(), radians(89.1f)));
     check(nearlyEqual(camera.getView().linearDeterminant(), 1.f, 0.0001f));
 
-    camera.update({.look = {0.f, 200000.f}});
-    check(nearlyEqual(camera.getPitch(), radians(-89.f)));
+    camera.look({0.f, 200000.f});
+    check(nearlyEqual(camera.getPitch(), radians(-89.1f)));
     check(nearlyEqual(camera.getView().linearDeterminant(), 1.f, 0.0001f));
-};
-
-auto tMovement = test("FlyingCamera/movesAlongTheViewsAxes") = []
-{
-    check(nearlyEqual(movedBy({0.f, 0.f, 1.f}), Vec3 {0.f, 0.f, -10.f}));
-    check(nearlyEqual(movedBy({1.f, 0.f, 0.f}), Vec3 {10.f, 0.f, 0.f}));
-    check(nearlyEqual(movedBy({0.f, 1.f, 0.f}), Vec3 {0.f, 10.f, 0.f}));
-
-    auto turnedRight = radians(90.f);
-    check(nearlyEqual(
-        movedBy({0.f, 0.f, 1.f}, turnedRight), Vec3 {10.f, 0.f, 0.f}, millimetre));
-    check(nearlyEqual(
-        movedBy({1.f, 0.f, 0.f}, turnedRight), Vec3 {0.f, 0.f, 10.f}, millimetre));
-
-    auto climb = movedBy({0.f, 0.f, 1.f}, 0.f, radians(30.f));
-    check(nearlyEqual(climb.y, 5.f, millimetre));
-};
-
-auto tDiagonal = test("FlyingCamera/diagonalsAreNoFasterAndHalfAxesAreSlower") = []
-{
-    using eacp::Maths::length;
-
-    check(nearlyEqual(length(movedBy({1.f, 1.f, 1.f})), 10.f, millimetre));
-    check(nearlyEqual(length(movedBy({0.5f, 0.f, 0.f})), 5.f, millimetre));
-};
-
-auto tSpeed = test("FlyingCamera/speedStepsAndFastChangeTheSpeed") = []
-{
-    auto camera = levelCameraAt({});
-    camera.setSpeed(10.f);
-
-    camera.update({.move = {1.f, 0.f, 0.f}, .fast = true, .seconds = 1.f});
-    check(nearlyEqual(camera.getPosition().x, 50.f, millimetre));
-    check(camera.getSpeed() == 10.f);
-
-    camera.update({.speedSteps = 1.f});
-    check(nearlyEqual(camera.getSpeed(), 12.f, millimetre));
-    camera.update({.speedSteps = -1.f});
-    check(nearlyEqual(camera.getSpeed(), 10.f, millimetre));
-
-    camera.update({.speedSteps = 100.f});
-    check(camera.getSpeed() == 2000.f);
-    camera.update({.speedSteps = -100.f});
-    check(camera.getSpeed() == 2.f);
-};
-
-auto tHalfSteps = test("FlyingCamera/twoHalfStepsEqualOneWholeStep") = []
-{
-    auto whole = FlyingCamera {};
-    auto halves = whole;
-    auto start = whole.getPosition();
-    auto input = FlyingCameraInput {
-        .move = {0.3f, -0.2f, 1.f}, .fast = true, .seconds = 0.1f};
-
-    whole.update(input);
-
-    input.seconds *= 0.5f;
-    halves.update(input);
-    halves.update(input);
-
-    check(eacp::Maths::distance(whole.getPosition(), start) > 30.f);
-    check(nearlyEqual(whole.getPosition(), halves.getPosition(), millimetre));
 };
 } // namespace FlyingCameraTests

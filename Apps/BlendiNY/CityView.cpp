@@ -6,7 +6,6 @@
 
 #include <eacp/Core/Utils/Logging.h>
 
-#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <span>
@@ -16,7 +15,6 @@ using namespace eacp;
 
 namespace
 {
-constexpr auto pointsPerSpeedStep = 40.f;
 constexpr auto secondsBetweenLogs = 1.0;
 
 EACPModels::SceneCamera sceneCameraOf(const blendiny::View::CameraPose& camera)
@@ -585,6 +583,7 @@ float CityView::cameraHeightAboveGround() const
 void CityView::render(GPU::Frame& frame)
 {
     auto stopwatch = Time::Stopwatch {};
+    driver.setAspectRatio(frame.pixelSize().x / frame.pixelSize().y);
     auto camera = driver.getPose(player);
     auto height = cameraHeightAboveGround();
     auto light = blendiny::Render::lightAt(camera.position, height);
@@ -634,6 +633,7 @@ void CityView::render(GPU::Frame& frame)
         treeRenderer.draw(pass, viewProjection, camera.position);
         waterRenderer.draw(pass, viewProjection, camera.position);
         sky.draw(pass, viewProjection);
+        carRenderer.drawGlass(pass, viewProjection);
         rodRenderer.drawThin(
             pass, viewProjection, camera.position, {size.x, size.y});
     }
@@ -704,31 +704,14 @@ void CityView::moveCamera(float seconds)
     if (keys.wasPressed(KeyCode::Escape))
         window->setMouseLocked(false);
 
-    auto axis = [&](std::uint16_t positive, std::uint16_t negative)
-    { return (float) keys.isDown(positive) - (float) keys.isDown(negative); };
-
-    auto forward =
-        axis(KeyCode::W, KeyCode::S) + axis(KeyCode::UpArrow, KeyCode::DownArrow);
-
-    auto frame = blendiny::View::PlayerInput {};
-    frame.move = {axis(KeyCode::D, KeyCode::A),
-                  axis(KeyCode::E, KeyCode::Q),
-                  std::clamp(forward, -1.f, 1.f)};
-
-    if (window->isMouseLocked())
-        frame.look = {keys.mouseDelta().x, keys.mouseDelta().y};
-
-    frame.turn = axis(KeyCode::RightArrow, KeyCode::LeftArrow);
-    frame.speedSteps = std::exchange(pendingSpeedSteps, 0.f);
-    frame.fast = keys.isDown(KeyCode::Shift) || keys.isDown(KeyCode::RightShift);
-    frame.jump = keys.isDown(KeyCode::Space) || keys.wasPressed(KeyCode::Space);
-    frame.switchMode = keys.wasPressed(KeyCode::F);
-    frame.seconds = seconds;
-
-    updateDriver(keys, seconds);
-
-    if (!driver.isDriving())
-        player.update(frame, people.getCrowd());
+    controls.update(keys,
+                    {.isMouseLocked = window->isMouseLocked(),
+                     .seconds = seconds,
+                     .movingCars = traffic.getBodies(),
+                     .crowd = people.getCrowd()},
+                    player,
+                    driver);
+    traffic.strike(driver.getPushedBodies());
 
     auto camera = driver.getPose(player);
     auto isFlying = !driver.isDriving() && !player.isWalking();
@@ -740,37 +723,6 @@ void CityView::moveCamera(float seconds)
                    .yaw = camera.yaw,
                    .seconds = seconds,
                    .togglesMute = keys.wasPressed(KeyCode::M)});
-}
-
-void CityView::updateDriver(const Graphics::GameInputFrame& keys, float seconds)
-{
-    using namespace Graphics;
-
-    auto isEitherDown = [&](std::uint16_t letter, std::uint16_t arrow)
-    { return keys.isDown(letter) || keys.isDown(arrow); };
-
-    auto axis = [](bool positive, bool negative)
-    { return (double) positive - (double) negative; };
-
-    auto controls = blendiny::View::DriverControls {};
-    controls.pedals = axis(isEitherDown(KeyCode::W, KeyCode::UpArrow),
-                           isEitherDown(KeyCode::S, KeyCode::DownArrow));
-    controls.steering = axis(isEitherDown(KeyCode::D, KeyCode::RightArrow),
-                             isEitherDown(KeyCode::A, KeyCode::LeftArrow));
-    controls.handbrake = keys.isDown(KeyCode::Space);
-    controls.lookBack = keys.isDown(KeyCode::X);
-    controls.showNextView = keys.wasPressed(KeyCode::C);
-
-    auto climbsWithE = !driver.isDriving() && !player.isWalking();
-    controls.getInOrOut =
-        keys.wasPressed(KeyCode::V) || (keys.wasPressed(KeyCode::E) && !climbsWithE);
-    controls.seconds = seconds;
-
-    if (window->isMouseLocked())
-        controls.look = {keys.mouseDelta().x, keys.mouseDelta().y};
-
-    driver.update(player, controls, traffic.getBodies());
-    traffic.strike(driver.getPushedBodies());
 }
 
 void CityView::logFrames(Threads::FrameTime time)
@@ -804,6 +756,5 @@ void CityView::mouseWheel(const Graphics::MouseEvent& event)
         return;
     }
 
-    pendingSpeedSteps +=
-        event.preciseScrolling ? event.delta.y / pointsPerSpeedStep : event.delta.y;
+    controls.turnWheel(event, driver);
 }

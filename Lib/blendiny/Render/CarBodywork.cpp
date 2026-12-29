@@ -59,6 +59,64 @@ void CarFlank::addGrid(const CarFinish& finish,
     surfaces.addGrid(finish, along, across, {side, 0.f, 0.f}, surface, normalAt);
 }
 
+void CarFlank::addLining(int along,
+                         int across,
+                         const CarSurfaces::Surface& surface) const
+{
+    surfaces.addGrid(CarFinishes::lining, along, across, {-side, 0.f, 0.f}, surface);
+}
+
+void addCabinWell(CarSurfaces& surfaces, const CabinWell& well)
+{
+    constexpr auto columns = 6;
+    constexpr auto columnsAcross = 10;
+    using CarFinishes::lining;
+
+    const auto floorPoint = [&](float forward, float across)
+    { return carPoint(forward, across * well.halfWidthAtFloor, well.floor); };
+
+    const auto addWall =
+        [&](float forward, float end, const std::function<Vec3(float)>& rim)
+    {
+        surfaces.addGrid(lining,
+                         columnsAcross,
+                         1,
+                         carPoint(-end, 0.f, 0.f),
+                         [&](float u, float v)
+                         {
+                             const auto across = 2.f * u - 1.f;
+                             const auto foot = floorPoint(forward, across);
+                             return foot + (rim(across) - foot) * v;
+                         });
+    };
+
+    for (auto side: {-1.f, 1.f})
+        surfaces.addGrid(lining,
+                         columns,
+                         1,
+                         {-side, 0.f, 0.f},
+                         [&](float u, float v)
+                         {
+                             const auto forward =
+                                 std::lerp(well.rear, well.front, u);
+                             const auto foot = floorPoint(forward, side);
+                             return foot + (well.sideRim(forward, side) - foot) * v;
+                         });
+
+    addWall(well.front, 1.f, well.frontRim);
+
+    if (well.rearRim)
+        addWall(well.rear, -1.f, well.rearRim);
+
+    surfaces.addGrid(
+        lining,
+        1,
+        1,
+        {0.f, 1.f, 0.f},
+        [&](float u, float v)
+        { return floorPoint(std::lerp(well.rear, well.front, u), 2.f * v - 1.f); });
+}
+
 void CarFlank::addWheelArch(const WheelArch& arch,
                             const std::function<float(float)>& top) const
 {

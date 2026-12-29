@@ -1,5 +1,6 @@
 eacp_add_app(BlendiNY
         CarBody.cpp
+        CityControls.cpp
         CityPeople.cpp
         CitySound.cpp
         CityTraffic.cpp
@@ -7,6 +8,8 @@ eacp_add_app(BlendiNY
         CreditsLayout.cpp
         CreditsRenderer.cpp
         CreditsScreen.cpp
+        FlightKeys.cpp
+        HeldKeys.cpp
         LoadedCity.cpp
         Main.cpp
         MovedParkedCars.cpp

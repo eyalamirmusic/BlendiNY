@@ -4,6 +4,7 @@
 #include "SceneTarget.h"
 
 #include <algorithm>
+#include <functional>
 
 namespace blendiny::Render
 {
@@ -49,6 +50,9 @@ CarRenderer::CarRenderer(int sampleCount,
                 eacp::GPU::Device::shared().makeBuffer(detailedShapes.indices,
                                                        BufferUsage::Index),
                 detailedShapes.verticesPerShell}
+    , glassVertices(eacp::GPU::Device::shared().makeBuffer(
+          detailedShapes.glassVertices, BufferUsage::Storage))
+    , glassVerticesPerShell(detailedShapes.glassVerticesPerShell)
     , plainIndexCount(plainShapes.indices.size())
     , detailedIndexRuns(detailedShapes.indexRuns)
 {
@@ -63,6 +67,10 @@ CarRenderer::CarRenderer(int sampleCount,
     descriptor.frontFace = eacp::GPU::Winding::CounterClockwise;
 
     shader.prepare(descriptor);
+
+    descriptor.blendMode = eacp::GPU::BlendMode::AlphaBlend;
+    descriptor.depthWrite = false;
+    glassShader.prepare(descriptor);
 }
 
 void CarRenderer::setParkedCars(
@@ -132,17 +140,20 @@ void CarRenderer::setEye(const Vec3& newEye)
 {
     eye = newEye;
     shader.shapes.eye = newEye;
+    glassShader.shapes.eye = newEye;
     caster.shapes.eye = newEye;
 }
 
 void CarRenderer::setLight(const Light& light)
 {
     shader.light.set(light);
+    glassShader.light.set(light);
 }
 
 void CarRenderer::setShadow(ShadowCaster& shadowCaster)
 {
     shader.shadow.set(shadowCaster);
+    glassShader.shadow.set(shadowCaster);
 }
 
 void CarRenderer::draw(eacp::GPU::RenderPass& pass, const Mat4& viewProjection)
@@ -154,8 +165,45 @@ void CarRenderer::draw(eacp::GPU::RenderPass& pass, const Mat4& viewProjection)
     pass.setPipeline(shader.pipeline());
     shader.bindTextures(pass);
 
-    drawn =
-        drawCars(pass, frustum, shader, playerCarVisibility == CarVisibility::Seen);
+    drawn = drawCars(pass,
+                     frustum,
+                     shader,
+                     playerCarVisibility == CarVisibility::Seen,
+                     WindowsInBodies::LeftOut);
+}
+
+void CarRenderer::drawGlass(eacp::GPU::RenderPass& pass, const Mat4& viewProjection)
+{
+    farthestFirst.clear();
+
+    for (const auto& cars: detailedInView)
+        farthestFirst.addFrom(cars);
+
+    if (farthestFirst.empty())
+        return;
+
+    std::ranges::sort(farthestFirst,
+                      std::greater {},
+                      [this](const CarInstance& car)
+                      { return length(car.position - eye); });
+
+    glassShader.viewProjection = viewProjection;
+    glassShader.shapes.setBody(CarBodyKind::Detailed, glassVerticesPerShell);
+
+    pass.setPipeline(glassShader.pipeline());
+    glassShader.bindTextures(pass);
+    pass.setUniforms(glassShader);
+    pass.setVertexStorageBuffer(glassVertices, glassShader.shapes.vertices.slot);
+
+    const auto bytes =
+        (std::int64_t) farthestFirst.size() * (std::int64_t) sizeof(CarInstance);
+    pass.setVertexBuffer(instanceBuffers.write(farthestFirst.data(), bytes),
+                         carInstanceSlot);
+    pass.drawInstanced(glassVerticesPerShell, farthestFirst.size());
+
+    ++drawn.drawCalls;
+    drawn.triangles +=
+        (std::int64_t) glassVerticesPerShell / 3 * farthestFirst.size();
 }
 
 void CarRenderer::prepareToCast(const eacp::GPU::RenderPipelineDescriptor& pipeline)
@@ -171,7 +219,8 @@ void CarRenderer::cast(ShadowCascadePass& cascade)
     caster.lightViewProjection = cascade.lightViewProjection;
     cascade.pass.setPipeline(caster.pipeline());
 
-    const auto counts = drawCars(cascade.pass, cascade.frustum, caster, true);
+    const auto counts = drawCars(
+        cascade.pass, cascade.frustum, caster, true, WindowsInBodies::Included);
     cascade.counts.meshes += counts.drawCalls;
     cascade.counts.triangles += counts.triangles;
 }
@@ -180,7 +229,8 @@ template <typename Shader>
 CarDrawCounts CarRenderer::drawCars(eacp::GPU::RenderPass& pass,
                                     const Frustum& frustum,
                                     Shader& shaderToUse,
-                                    bool drawsPlayerCar)
+                                    bool drawsPlayerCar,
+                                    WindowsInBodies windows)
 {
     const auto useBody = [&](CarBodyKind kind, const Shapes& shapes)
     {
@@ -195,7 +245,7 @@ CarDrawCounts CarRenderer::drawCars(eacp::GPU::RenderPass& pass,
     collectDetailed(frustum);
 
     useBody(CarBodyKind::Detailed, detailed);
-    drawDetailed(pass, counts);
+    drawDetailed(pass, counts, windows);
 
     useBody(CarBodyKind::Plain, plain);
     drawMoving(pass, counts);
@@ -252,7 +302,9 @@ void CarRenderer::collectDetailed(const Frustum& frustum)
     }
 }
 
-void CarRenderer::drawDetailed(eacp::GPU::RenderPass& pass, CarDrawCounts& counts)
+void CarRenderer::drawDetailed(eacp::GPU::RenderPass& pass,
+                               CarDrawCounts& counts,
+                               WindowsInBodies windows)
 {
     for (auto form = 0; form < numCarForms; ++form)
     {
@@ -262,20 +314,22 @@ void CarRenderer::drawDetailed(eacp::GPU::RenderPass& pass, CarDrawCounts& count
             continue;
 
         const auto& run = detailedIndexRuns[form];
+        const auto indexCount =
+            windows == WindowsInBodies::Included ? run.count : run.opaqueCount;
         const auto bytes =
             (std::int64_t) cars.size() * (std::int64_t) sizeof(CarInstance);
 
         pass.setVertexBuffer(instanceBuffers.write(cars.data(), bytes),
                              carInstanceSlot);
         pass.drawIndexedInstanced(detailed.indices,
-                                  run.count,
+                                  indexCount,
                                   cars.size(),
                                   eacp::GPU::IndexFormat::UInt32,
                                   run.first);
 
         ++counts.drawCalls;
         counts.detailedCars += cars.size();
-        counts.triangles += (std::int64_t) run.count / 3 * cars.size();
+        counts.triangles += (std::int64_t) indexCount / 3 * cars.size();
     }
 }
 
@@ -353,6 +407,7 @@ std::int64_t CarRenderer::gpuBytes() const
         (std::int64_t) parked.size() * (std::int64_t) sizeof(CarInstance);
 
     return plain.vertices.size() + plain.indices.size() + detailed.vertices.size()
-           + detailed.indices.size() + parkedBytes * parked.framesInFlight;
+           + detailed.indices.size() + glassVertices.size()
+           + parkedBytes * parked.framesInFlight;
 }
 } // namespace blendiny::Render

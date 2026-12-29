@@ -79,6 +79,9 @@ public:
     // everything behind the pavements.
     bool isBuildingLot(World::PointXZ point) const;
 
+    // Up to the outer building fronts of its outermost streets.
+    bool isInSoho(PlanVector point) const;
+
     // False on a road that passes under a building.
     bool isInsideBuilding(World::PointXZ point) const;
 

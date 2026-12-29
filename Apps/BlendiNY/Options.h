@@ -13,7 +13,7 @@ struct Options
     // On foot, the eye before its exact standing place is known.
     blendiny::View::FlyingCamera camera() const;
 
-    // When asked to, or in a window with no position given.
+    // When asked to, or in a window or a snapshot with no position given.
     bool startsOnFoot() const;
 
     // Empty to open a window.
@@ -53,8 +53,9 @@ struct Options
     // Metres above the ground, in place of y.
     std::optional<float> eyeHeight;
 
-    float yawDegrees = 0.f;
+    std::optional<float> yawDegrees;
     std::optional<float> pitchDegrees;
+    std::optional<float> verticalFovDegrees;
 
     blendiny::Render::WallColours walls = blendiny::Render::WallColours::building;
 };

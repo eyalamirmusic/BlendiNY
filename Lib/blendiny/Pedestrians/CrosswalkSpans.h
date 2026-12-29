@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CrossingDemand.h"
+
 #include <blendiny/Movement/GroundLevels.h>
 #include <blendiny/Movement/PlanVector.h>
 #include <blendiny/Traffic/SignalPhase.h>
@@ -29,6 +31,8 @@ struct CrosswalkSpan
 
     // The street whose green its walkers follow.
     Traffic::StreetAxis axis = Traffic::StreetAxis::Uptown;
+
+    CrossingDemand demand {};
 
     // Whether there was room for all its stripes.
     bool isWhole = true;

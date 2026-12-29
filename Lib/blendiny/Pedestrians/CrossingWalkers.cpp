@@ -287,6 +287,70 @@ void updateStance(CrossingWalker& walker, const CrossingPath& path)
     now.strideWeight +=
         std::clamp(wantedWeight - now.strideWeight, -mostWeight, mostWeight);
 }
+
+void letStand(CrossingWalker& walker)
+{
+    walker.now.speed = 0.0;
+    walker.now.strideWeight = 0.0;
+    walker.before = walker.now;
+}
+
+bool hasQueue(const Crossing& crossing, int pathIndex)
+{
+    constexpr auto shortestApproach = 4.81;
+
+    return crossing.demand.isBusy()
+           && crossing.paths[pathIndex].waitingPoint > shortestApproach;
+}
+
+int numFollowersAt(const CrossingDemand& demand, std::uint32_t random)
+{
+    constexpr auto crowdedFrom = 0.88;
+    auto hasRoomForMore = demand.mostPerPath > CrossingDemand::usualMostPerPath;
+
+    if (demand.hasSmallCorners)
+        return 1;
+
+    if (demand.level > crowdedFrom)
+        return hasRoomForMore && random % 5 < 2 ? 3 : 2;
+
+    return random % 7 < 3 ? 2 : 1;
+}
+
+// Behind the one before.
+double metresToFollower(std::uint32_t random, int follower)
+{
+    return 1.219
+           + (personHash(random + 79u * (std::uint32_t) follower) % 71) * 0.014;
+}
+
+double secondsToNext(const CrossingDemand& demand, std::uint32_t random)
+{
+    if (!demand.isBusy())
+        return 14.0 + random % 17;
+
+    return 6.823 + (random % 41) * 0.197 + (1.0 - demand.level) * 11.0;
+}
+
+bool isCornerTaken(const CrossingDemand& demand,
+                   const CrossingPath& path,
+                   const CrossingLane& lane)
+{
+    constexpr auto metresPastKerb = 1.52;
+
+    // The whole way to the kerb in the original, whose paths are shorter.
+    constexpr auto metresToWaitingPoint = 15.15;
+
+    auto isAtCorner = [&](const CrossingWalker& walker)
+    {
+        auto distance = walker.now.distance;
+        return distance > path.waitingPoint - metresToWaitingPoint
+               && distance < path.nearKerb + metresPastKerb;
+    };
+
+    return demand.isBusy() && demand.hasSmallCorners
+           && std::ranges::any_of(lane.walkers, isAtCorner);
+}
 } // namespace
 
 WalkerPose poseOnPath(const CrossingWalker& walker,
@@ -511,29 +575,66 @@ void CrossingWalkers::open(CrossingIndex index, double citySeconds)
     {
         auto& lane = lanes[pathIndex];
         auto random = laneHash(crossing, pathIndex, 1, 0);
-        auto waitingPoint = crossing.paths[pathIndex].waitingPoint;
         lane.nextArrival =
             citySeconds + secondsToFirstArrival + (random % 127) * 0.096;
 
-        auto metresBefore = isGreen ? 1.0 + (random % 473) * 0.015 : 0.0;
-        auto* first = add(crossing, pathIndex, lane, waitingPoint - metresBefore);
+        if (hasQueue(crossing, pathIndex))
+            populateBusyLane(crossing, pathIndex, lane, isGreen);
+        else
+            populateQuietLane(crossing, pathIndex, lane, isGreen);
+    }
+}
 
-        if (first == nullptr || isGreen)
-            continue;
+void CrossingWalkers::populateQuietLane(const Crossing& crossing,
+                                        int pathIndex,
+                                        CrossingLane& lane,
+                                        bool isGreen)
+{
+    auto random = laneHash(crossing, pathIndex, 1, 0);
+    auto waitingPoint = crossing.paths[pathIndex].waitingPoint;
+    auto metresBefore = isGreen ? 1.0 + (random % 473) * 0.015 : 0.0;
+    auto* first =
+        add(crossing, pathIndex, lane, waitingPoint - metresBefore, mostWalkers);
 
-        auto letStand = [](CrossingWalker& walker)
-        {
-            walker.now.speed = 0.0;
-            walker.now.strideWeight = 0.0;
-            walker.before = walker.now;
-        };
+    if (first == nullptr || isGreen)
+        return;
 
+    letStand(*first);
+
+    if (random % 3 == 0)
+        if (auto* second = add(
+                crossing, pathIndex, lane, waitingPoint - queueSpacing, mostWalkers))
+            letStand(*second);
+}
+
+void CrossingWalkers::populateBusyLane(const Crossing& crossing,
+                                       int pathIndex,
+                                       CrossingLane& lane,
+                                       bool isGreen)
+{
+    constexpr auto nearestToEntrance = 0.52;
+
+    auto random = laneHash(crossing, pathIndex, 1, 0);
+    auto metresBefore = isGreen ? 0.262 + (random % 127) * 0.011 : 0.0;
+    auto distance = crossing.paths[pathIndex].waitingPoint - metresBefore;
+    auto* first = add(crossing, pathIndex, lane, distance, mostWalkersWhenBusy);
+
+    if (first == nullptr)
+        return;
+
+    if (!isGreen)
         letStand(*first);
 
-        if (random % 3 == 0)
-            if (auto* second =
-                    add(crossing, pathIndex, lane, waitingPoint - queueSpacing))
-                letStand(*second);
+    auto numFollowers = numFollowersAt(crossing.demand, random);
+
+    for (auto index = 0; index < numFollowers; ++index)
+    {
+        distance -= metresToFollower(random, index);
+
+        if (distance < nearestToEntrance)
+            break;
+
+        add(crossing, pathIndex, lane, distance, mostWalkersWhenBusy);
     }
 }
 
@@ -546,34 +647,40 @@ void CrossingWalkers::welcome(ActiveCrossing& activeCrossing,
     constexpr auto secondsToNextTry = 3.37;
 
     auto& crossing = (*crossings)[activeCrossing.crossing];
+    auto mostInTotal = crossing.demand.isBusy() ? mostWalkersWhenBusy : mostWalkers;
 
     for (auto pathIndex = 0; pathIndex < activeCrossing.lanes.size(); ++pathIndex)
     {
         auto& lane = activeCrossing.lanes[pathIndex];
 
-        if (citySeconds <= lane.nextArrival)
+        auto& path = crossing.paths[pathIndex];
+
+        if (citySeconds <= lane.nextArrival
+            || isCornerTaken(crossing.demand, path, lane))
             continue;
 
         auto random = laneHash(crossing, pathIndex, 9, lane.numArrived);
-        auto place = positionAt(crossing.paths[pathIndex], entrance);
-        auto hasCome = metresFrom(viewer, place) >= metresFromViewer
-                       && add(crossing, pathIndex, lane, entrance) != nullptr;
+        auto place = positionAt(path, entrance);
+        auto hasCome =
+            metresFrom(viewer, place) >= metresFromViewer
+            && add(crossing, pathIndex, lane, entrance, mostInTotal) != nullptr;
 
         lane.nextArrival =
-            citySeconds + (hasCome ? 14.0 + random % 17 : secondsToNextTry);
+            citySeconds
+            + (hasCome ? secondsToNext(crossing.demand, random) : secondsToNextTry);
     }
 }
 
 CrossingWalker* CrossingWalkers::add(const Crossing& crossing,
                                      int pathIndex,
                                      CrossingLane& lane,
-                                     double distance)
+                                     double distance,
+                                     int mostInTotal)
 {
-    constexpr auto mostPerLane = 3;
     auto& path = crossing.paths[pathIndex];
 
-    if (lane.walkers.size() >= mostPerLane || walkerCount() >= mostWalkers
-        || isAnyoneNear(positionAt(path, distance)))
+    if (lane.walkers.size() >= crossing.demand.mostPerPath
+        || walkerCount() >= mostInTotal || isAnyoneNear(positionAt(path, distance)))
         return nullptr;
 
     auto id = laneHash(crossing, pathIndex, 31, 513 * lane.numArrived++);

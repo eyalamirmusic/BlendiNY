@@ -12,13 +12,13 @@ namespace blendiny::View
 namespace
 {
 constexpr auto turnRadiansPerSecond = 1.58f;
+constexpr auto narrowestTakeOffFov = eacp::Maths::radians(69.f);
+constexpr auto landingFov = eacp::Maths::radians(67.f);
+constexpr auto landingPitch = 0.093f;
+constexpr auto eyeAboveFeet = (float) Movement::Walker::eyeAboveFeet;
 
-FlyingCameraInput lookOnly(const Vec2& look)
-{
-    auto input = FlyingCameraInput {};
-    input.look = look;
-    return input;
-}
+// With the eye lower than this above the terrain, something may be overhead.
+constexpr auto lowestOpenTakeOff = 0.92f;
 } // namespace
 
 Player::Player(const FlyingCamera& start)
@@ -39,21 +39,21 @@ void Player::walk()
     if (isWalking())
         return;
 
-    if (world == nullptr)
-        isWaitingToLand = true;
-    else
-        land();
+    resetsViewOnLanding = false;
+    startLanding();
 }
 
 void Player::fly()
 {
-    isWaitingToLand = false;
-    walker.reset();
+    if (isWalking() || isWaitingToLand)
+        takeOff();
 }
 
 void Player::flyFrom(const FlyingCamera& newCamera)
 {
-    fly();
+    isWaitingToLand = false;
+    walker.reset();
+    flight = {};
     camera = newCamera;
 }
 
@@ -63,20 +63,17 @@ void Player::standAt(Movement::PlanVector position, float yaw, float pitch)
     ignoresHeldJump = true;
     walker.emplace(*world, position);
     camera.setDirection(yaw, pitch);
+    camera.setVerticalFov(landingFov);
     moveCameraToEye();
 }
 
 void Player::update(const PlayerInput& input, Movement::Crowd* crowd)
 {
     ignoresHeldJump = ignoresHeldJump && input.jump;
+    lookAndZoom(input);
 
     if (input.switchMode)
-    {
-        if (isWalking() || isWaitingToLand)
-            fly();
-        else
-            walk();
-    }
+        switchMode();
 
     auto seconds = std::clamp(input.seconds, 0.f, longestFrame);
 
@@ -86,14 +83,31 @@ void Player::update(const PlayerInput& input, Movement::Crowd* crowd)
 
     if (isWalking())
         updateWalking(input, seconds, crowd);
-    else if (isWaitingToLand)
-        camera.update(lookOnly(input.look));
+    else if (!isWaitingToLand)
+        flight.update(camera,
+                      {.move = input.move, .fast = input.fast, .seconds = seconds},
+                      getTerrain());
+}
+
+void Player::switchMode()
+{
+    if (isWalking() || isWaitingToLand)
+    {
+        takeOff();
+        return;
+    }
+
+    ignoresHeldJump = true;
+    resetsViewOnLanding = true;
+    startLanding();
+}
+
+void Player::startLanding()
+{
+    if (world == nullptr)
+        isWaitingToLand = true;
     else
-        camera.update({.move = input.move,
-                       .look = input.look,
-                       .speedSteps = input.speedSteps,
-                       .fast = input.fast,
-                       .seconds = seconds});
+        land();
 }
 
 void Player::land()
@@ -113,14 +127,59 @@ void Player::land()
     walker.emplace(*world,
                    Movement::PlanVector {place->position.x, place->position.z});
     moveCameraToEye();
+
+    if (resetsViewOnLanding)
+    {
+        camera.setDirection(camera.getYaw(), landingPitch);
+        camera.setVerticalFov(landingFov);
+    }
+}
+
+void Player::takeOff()
+{
+    auto start = camera.getPosition();
+    auto* terrain = getTerrain();
+    auto groundHeight = [&]
+    { return terrain ? terrain->heightAt({start.x, start.z}) : 0.f; };
+
+    if (walker)
+    {
+        start.y = (float) walker->getFloorHeight() + eyeAboveFeet;
+
+        auto place = start.y < groundHeight() + lowestOpenTakeOff
+                         ? Movement::findStandingPlace(
+                               *world, {start.x, start.z}, camera.getYaw())
+                         : std::nullopt;
+
+        if (place)
+        {
+            start.x = place->position.x;
+            start.z = place->position.z;
+        }
+    }
+
+    start.y = std::max(start.y, groundHeight() + eyeAboveFeet);
+    camera.setPosition(start);
+    camera.setVerticalFov(std::max(camera.getVerticalFov(), narrowestTakeOffFov));
+
+    isWaitingToLand = false;
+    walker.reset();
+    flight.takeOff(camera, terrain);
+}
+
+void Player::lookAndZoom(const PlayerInput& input)
+{
+    if (input.look != Vec2 {})
+        flight.keepPitch();
+
+    camera.look(input.look);
+    camera.zoomByWheel(input.zoomWheelPixels);
 }
 
 void Player::updateWalking(const PlayerInput& input,
                            float seconds,
                            Movement::Crowd* crowd)
 {
-    camera.update(lookOnly(input.look));
-
     walker->update(*world,
                    {.forward = input.move.z,
                     .right = input.move.x,
@@ -137,5 +196,10 @@ void Player::moveCameraToEye()
 {
     auto [x, z] = walker->getPosition().rounded();
     camera.setPosition({x, (float) walker->getEyeHeight(), z});
+}
+
+const World::Terrain* Player::getTerrain() const
+{
+    return world ? &world->getTerrain() : nullptr;
 }
 } // namespace blendiny::View

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Car.h"
+#include "PlanGrid.h"
 #include "StandingPlace.h"
 
 #include <optional>
@@ -16,6 +17,8 @@ public:
     // How far from the walker a street is looked for, in metres.
     static constexpr auto reach = 170.0;
 
+    static constexpr auto reachFromTheAir = 196.0;
+
     explicit PickupStreets(eacp::Span<const World::Tile> tiles);
 
     // Where a car can wait for the walker: in a lane, facing the way it runs, clear
@@ -27,8 +30,35 @@ public:
                         double yaw,
                         std::span<const Body> movingCars = {}) const;
 
+    // The same for someone flying over `point`, whom the car need not avoid.
+    std::optional<CarPose>
+        findPlaceFromTheAir(const CollisionWorld& world,
+                            PlanVector point,
+                            double yaw,
+                            std::span<const Body> movingCars = {}) const;
+
+    // The yaw of the street a car is on, the way the car faces even against one-way
+    // traffic. Nothing off the streets, or when the nearest one leads elsewhere.
+    std::optional<double> yawAlongStreet(const CarPose& car) const;
+
 private:
+    struct PlacedStreet
+    {
+        PlanVector centre() const;
+        double reach() const;
+
+        World::StreetSegment segment;
+    };
+
+    std::optional<CarPose> findLane(const CollisionWorld& world,
+                                    PlanVector from,
+                                    double yaw,
+                                    double farthest,
+                                    std::span<const Body> movingCars) const;
+
     eacp::Vector<World::StreetSegment> streets;
+    PlanGrid<PlacedStreet> placedStreets;
+    double widestHalfWidth = 0.0;
 };
 
 // Only a car at rest can be left. Hold the handbrake until it is.

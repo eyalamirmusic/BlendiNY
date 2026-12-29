@@ -225,11 +225,11 @@ Code ported from it is under that licence and notice:
 - `Lib/blendiny/Movement/Walker.cpp`, from `walk.js`.
 - `Lib/blendiny/Pedestrians/CarInTheWay.cpp`, from `city/crosswalks.js` and
   `city/walkers.js`.
-- `Lib/blendiny/Pedestrians/CrossingPath.cpp`, `CrossingWalkers.cpp`,
-  `Crossings.cpp`, `CrosswalkSpans.cpp` and `WalkSignal.cpp`, from `city/crosswalks.js` and
-  `city/sohoWalk.js`.
-- `Lib/blendiny/Pedestrians/PersonHash.cpp`, `SidewalkRoute.cpp` and
-  `WalkerMotion.cpp`, from `city/walkers.js`.
+- `Lib/blendiny/Pedestrians/CrossingDemand.cpp`, `CrossingPath.cpp`,
+  `CrossingWalkers.cpp`, `Crossings.cpp`, `CrosswalkSpans.cpp` and `WalkSignal.cpp`,
+  from `city/crosswalks.js` and `city/sohoWalk.js`.
+- `Lib/blendiny/Pedestrians/PersonHash.cpp`, `SidewalkRoute.cpp`,
+  `WalkerMotion.cpp` and `WalkerSpacing.cpp`, from `city/walkers.js`.
 - `Lib/blendiny/Pedestrians/PersonPose.cpp`, `PersonShape.cpp`,
   `PersonSkeleton.cpp`, `RecordedStride.cpp` and `Wardrobe.cpp`, from
   `parts/walkers.js`.
@@ -240,8 +240,9 @@ Code ported from it is under that licence and notice:
   `city/walkers.js`.
 - `Lib/blendiny/Render/CarShader.cpp` and `CarShapes.cpp`, from `city/traffic.js`. The
   reflections in `CarShader.cpp` are from `parts/cars.js`.
-- `Lib/blendiny/Render/CarBodywork.cpp`, `PassengerCarBody.cpp` and `TruckBody.cpp`,
-  from `parts/cars.js`.
+- `Lib/blendiny/Render/CarBodywork.cpp`, `CarGlass.cpp`, `CarGlassShader.cpp`,
+  `CarReflection.cpp`, `PassengerCarBody.cpp` and `TruckBody.cpp`, and
+  `Tests/Render/CarGlassTests.cpp`, from `parts/cars.js`.
 - `Lib/blendiny/Render/Cobbles.cpp` and `SohoStone.cpp`, and
   `Tests/Render/CobblesReference.cpp` and `SohoStoneReference.cpp`, from
   `parts/street.js`.
@@ -307,6 +308,9 @@ Code ported from it is under that licence and notice:
 - `Lib/blendiny/View/CarCamera.cpp`, from `city/motor.js`.
 - `Lib/blendiny/View/Driver.cpp`, whose rules for a parked car are from `walk.js` and
   `city/motor.js`.
+- `Lib/blendiny/View/Flight.cpp`, from `walk.js`.
+- `Lib/blendiny/View/FlyingCamera.cpp`, whose look and zoom are from `walk.js`.
+- `Lib/blendiny/View/Player.cpp`, whose take-off and landing are from `walk.js`.
 - `Lib/blendiny/World/BakedMap.cpp`, whose headers are from `main.js`.
 - `Lib/blendiny/World/CurbFleet.cpp`, from `city/parking.js`.
 - `Lib/blendiny/World/SkyPhoto.cpp`, from `city/daylight.js`.

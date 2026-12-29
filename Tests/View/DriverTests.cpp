@@ -64,8 +64,9 @@ World::Ring rectangle(PointXZ lowest, PointXZ highest)
 // East of the terrain's grid, where its height is 0.
 constexpr auto alleyMiddle = PointXZ {4080.f, 80.f};
 
-// A street with a building against each side of the car.
-Place alley()
+constexpr auto openStreetMiddle = alleyMiddle.x;
+
+Place streetBetween(const eacp::Vector<World::Building>& buildings)
 {
     auto road = World::GroundLayer {};
     road.surface = (int) World::Surface::Asphalt;
@@ -83,6 +84,23 @@ Place alley()
     tile.ground = {road};
     tile.streets = {street};
 
+    auto tiles = eacp::Vector<World::Tile> {tile};
+
+    return {
+        std::make_shared<const CollisionWorld>(Movement::GroundLevels {tiles},
+                                               Movement::Footprints {{}, buildings},
+                                               World::Terrain::embedded()),
+        std::make_shared<const PickupStreets>(tiles)};
+}
+
+Place openStreet()
+{
+    return streetBetween({});
+}
+
+// A street with a building against each side of the car.
+Place alley()
+{
     auto west = World::Building {};
     west.outline =
         rectangle({alleyMiddle.x - 20.f, 0.f}, {alleyMiddle.x - 1.1f, 160.f});
@@ -90,14 +108,7 @@ Place alley()
     east.outline =
         rectangle({alleyMiddle.x + 1.1f, 0.f}, {alleyMiddle.x + 20.f, 160.f});
 
-    auto tiles = eacp::Vector<World::Tile> {tile};
-    auto buildings = eacp::Vector<World::Building> {west, east};
-
-    return {
-        std::make_shared<const CollisionWorld>(Movement::GroundLevels {tiles},
-                                               Movement::Footprints {{}, buildings},
-                                               World::Terrain::embedded()),
-        std::make_shared<const PickupStreets>(tiles)};
+    return streetBetween({west, east});
 }
 
 // Plays frames the way the app does.
@@ -305,17 +316,83 @@ auto tNoLane = test("Driver/staysOnFootWhereNoLaneIsNear") = []
     check(trip.feet().z < start.z - 1.f);
 };
 
-auto tFlying = test("Driver/nobodyGetsInWhileFlyingOrBeforeTheCityIsLoaded") = []
+auto tNotLoaded = test("Driver/nobodyGetsInBeforeTheCityIsLoaded") = []
 {
-    auto trip = onAmsterdamAvenue();
-    trip.player.fly();
-    trip.frame(seatKey);
-    check(!trip.driver.isDriving());
-
     auto player = Player {};
     auto driver = Driver {};
     driver.update(player, seatKey);
     check(!driver.isDriving());
+};
+
+auto tFromTheAir = test("Driver/getsInFromTheAirAndOutOnFoot") = []
+{
+    auto trip = onAmsterdamAvenue();
+    trip.player.fly();
+    trip.frames(90, {});
+    check(trip.player.getCamera().getPosition().y > 100.f);
+
+    trip.frame(seatKey);
+    check(trip.driver.isDriving());
+
+    if (!trip.driver.isDriving())
+        return;
+
+    check(trip.world->isRoad(trip.car().position()));
+    check(trip.distanceToCar() < Movement::PickupStreets::reachFromTheAir);
+
+    trip.frame(seatKey);
+    check(!trip.driver.isDriving());
+    check(trip.player.isWalking());
+    check(trip.distanceToCar() < 15.0);
+    check(std::abs(trip.player.getCamera().getVerticalFov()
+                   - eacp::Maths::radians(67.f))
+          < 0.001f);
+};
+
+auto tTakesOff = test("Driver/takesOffFromAMovingCarAndTakesItAway") = []
+{
+    auto trip = onAmsterdamAvenue();
+    trip.frame(seatKey);
+    trip.frames(240, {.pedals = 1.0});
+    trip.frame({.getInOrOut = true});
+    check(trip.driver.isDriving() && trip.car().speed > 10.0);
+
+    auto car = trip.car().position();
+    auto view = trip.driver.getPose(trip.player);
+    trip.driver.takeOff(trip.player);
+
+    auto& camera = trip.player.getCamera();
+    auto ground = trip.world->getTerrain().heightAt(car);
+    check(!trip.driver.isDriving() && !trip.player.isWalking());
+    check(trip.driver.getCar() == nullptr && !trip.driver.isCarVisible());
+    check(trip.driver.getPushedBodies().empty());
+    check(camera.getPosition().x == car.x && camera.getPosition().z == car.z);
+    check(camera.getPosition().y == std::max(view.position.y + 8.f, ground + 11.f));
+    check(std::abs(std::remainder(camera.getYaw() - view.yaw, 2.f * downtown))
+          < 0.001f);
+    check(std::abs(camera.getPitch() + 0.38f) < 0.001f);
+    check(std::abs(camera.getVerticalFov() - eacp::Maths::radians(70.f)) < 0.001f);
+
+    auto height = camera.getPosition().y;
+    trip.frames(60, {});
+    check(camera.getPosition().y == height);
+
+    trip.frame(seatKey);
+    check(trip.driver.isDriving());
+    trip.frames(30, {});
+    check(trip.driver.isDriving() && trip.car().speed == 0.0);
+};
+
+auto tParkedAtTakeOff = test("Driver/takingOffOnFootTakesTheParkedCarAway") = []
+{
+    auto trip = onAmsterdamAvenue();
+    trip.frame(seatKey);
+    trip.frame(seatKey);
+    check(trip.driver.getCar() != nullptr);
+
+    trip.player.fly();
+    trip.frame({});
+    check(trip.driver.getCar() == nullptr);
 };
 
 auto tReturns = test("Driver/returnsToTheParkedCarWithItsView") = []
@@ -353,6 +430,8 @@ auto tTakenAway = test("Driver/aParkedCarIsTakenAwayOncePlayerIsFar") = []
     far.z += (float) Driver::parkedCarReach + 20.f;
     camera.setPosition(far);
     trip.player.flyFrom(camera);
+    trip.player.walk();
+    check(trip.player.isWalking());
     trip.frame({});
 
     check(trip.driver.getCar() == nullptr);
@@ -403,6 +482,56 @@ auto tSteering = test("Driver/steersTheWayTheKeysPoint") = []
         trip.frames(60, {.pedals = 1.0, .steering = side});
         check((trip.car().yaw - yaw) * side > 0.05);
     }
+};
+
+double yawAfterATapOfTheWheel(const DriverControls& afterwards)
+{
+    auto trip = Trip {openStreet(), {openStreetMiddle, 140.f}, 0.f};
+    trip.frame(seatKey);
+    check(trip.driver.isDriving());
+
+    if (!trip.driver.isDriving())
+        return 0.0;
+
+    trip.frames(90, {.pedals = 1.0});
+    trip.frames(6, {.steering = 1.0});
+    trip.frames(12, {.steering = 0.001});
+    check(trip.car().yaw > 0.01 && trip.car().yaw < 0.067);
+
+    trip.frames(90, afterwards);
+    check(trip.car().speed > 2.0);
+    return trip.car().yaw;
+}
+
+auto tStreetHelp = test("Driver/straightensAlongTheStreetOnlyWithoutSteering") = []
+{
+    check(std::abs(yawAfterATapOfTheWheel({})) < 0.002);
+    check(yawAfterATapOfTheWheel({.steering = 0.001}) > 0.01);
+};
+
+double brakingOnAWetStreet(PointXZ start)
+{
+    auto trip = Trip {city(), start, 0.f};
+    trip.driver.setWeather(1.0, 0.0);
+    trip.frame(seatKey);
+    check(trip.driver.isDriving());
+
+    if (!trip.driver.isDriving())
+        return 0.0;
+
+    trip.frames(90, {.pedals = 1.0});
+    auto speed = trip.car().speed;
+    check(speed > 3.0);
+
+    trip.frame({.pedals = -1.0});
+    return (speed - trip.car().speed) / frameSeconds;
+}
+
+auto tWetStone = test("Driver/wetSohoIsMoreSlipperyThanOtherWetStreets") = []
+{
+    check(std::abs(brakingOnAWetStreet(greeneStreetStart) - 7.9 * 0.828) < 0.001);
+    check(std::abs(brakingOnAWetStreet(amsterdamAvenuePavement) - 7.9 * 0.876)
+          < 0.001);
 };
 
 auto tFocusLoss = test("Driver/losingTheKeysLetsTheCarRollToAStop") = []

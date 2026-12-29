@@ -48,6 +48,10 @@ struct PlacedCarVertex
 
     // The share of its pixels that show the detailed body instead of the plain one.
     eacp::GPU::Float detailedShare;
+
+    // CarGlassPoint's, of the windows of detailed bodies only.
+    eacp::GPU::Float glassTint;
+    eacp::GPU::Float2 onPane;
 };
 
 // Cars are whole up to the first distance, then dissolve until the second, in

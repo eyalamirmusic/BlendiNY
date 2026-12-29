@@ -69,8 +69,8 @@ auto tCarDetailForms = test("CarDetail/everyShellHasOneOfSixForms") = []
     check(formOf(VehicleShell::SchoolBus) == CarForm::SchoolBus);
 };
 
-auto tCarDetailBudget = test("CarDetail/noBodyHasMoreThan3000Vertices") = []
-{ check(makeCarDetailShapes().verticesPerShell <= 3000); };
+auto tCarDetailBudget = test("CarDetail/noBodyHasMoreThan3800Vertices") = []
+{ check(makeCarDetailShapes().verticesPerShell <= 3800); };
 
 auto tCarDetailIndices = test("CarDetail/indicesStayWithinTheShell") = []
 {

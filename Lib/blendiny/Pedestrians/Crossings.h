@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CrossingDemand.h"
 #include "CrossingPath.h"
 
 namespace blendiny::Pedestrians
@@ -25,6 +26,8 @@ struct Crossing
     // The street whose green its walkers follow: see secondsLeftToCross(). Cars of the
     // other street drive over the crosswalk, and so do cars that turn.
     Traffic::StreetAxis axis = Traffic::StreetAxis::Uptown;
+
+    CrossingDemand demand {};
 
     // One or two, in opposite directions.
     eacp::Vector<CrossingPath> paths {};

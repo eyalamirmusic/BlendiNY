@@ -1,5 +1,6 @@
 #include "CarShader.h"
 
+#include "CarReflection.h"
 #include "ScreenDither.h"
 #include "VertexDecoding.h"
 
@@ -29,6 +30,11 @@ static_assert(carOffsetInShader<&CarVertexFields::axleX>
 Bool isPart(const UInt& part, CarPart wanted)
 {
     return part == (unsigned) wanted;
+}
+
+Bool isDarkGlass(const UInt& part)
+{
+    return isPart(part, CarPart::Glass) || isPart(part, CarPart::Mirror);
 }
 
 Bool has(const UInt& state, unsigned bit)
@@ -173,7 +179,9 @@ PlacedCarVertex CarShapeUniforms::place(ComposedProgram& program,
             .part = shape.part,
             .state = state,
             .shownShare = shownShare,
-            .detailedShare = detailedShare};
+            .detailedShare = detailedShare,
+            .glassTint = unpackUnorm8x4(shape.colour).w(),
+            .onPane = axle.xy()};
 }
 
 CarShader::CarShader()
@@ -219,10 +227,10 @@ void CarShader::define()
     constexpr auto roughnessOfTrim = 0.6f;
     constexpr auto roughnessOfPaint = 0.27f;
     constexpr auto roughnessOfGlass = 0.14f;
-    auto roughness = select(
-        isPart(part, CarPart::Paint),
-        roughnessOfPaint,
-        select(isPart(part, CarPart::Glass), roughnessOfGlass, roughnessOfTrim));
+    auto roughness =
+        select(isPart(part, CarPart::Paint),
+               roughnessOfPaint,
+               select(isDarkGlass(part), roughnessOfGlass, roughnessOfTrim));
 
     // Mirrored light would wash out the colours of the lamps.
     auto isLamp = part >= (unsigned) CarPart::HeadLamp
@@ -244,34 +252,19 @@ Float3 CarShader::reflectionOn(const UInt& part,
                                const Float3& unitNormal,
                                const Float3& position) const
 {
-    auto towardsEye = normalize(light.eye - position);
-    auto facing = dot(unitNormal, towardsEye);
-    auto ray = unitNormal * (2.f * facing) - towardsEye;
-
-    // Greyer than the sky that lights them. The darkest road is right below the car.
-    auto daylight = light.skyLight.y();
-    auto grey = float3(0.92f * daylight, 0.96f * daylight, 1.04f * daylight);
-    auto road = grey * mix(0.04f, 0.13f, smoothstep(-0.81f, -0.18f, ray.y()));
-    auto fronts = grey * 0.15f;
-    auto above =
-        mix(fronts, light.sky.airTowards(ray), smoothstep(0.1f, 0.5f, ray.y()));
-    auto surroundings = mix(road, above, smoothstep(-0.31f, 0.007f, ray.y()));
-
-    auto aside = 1.f - clamp(facing, 0.f, 1.f);
-    auto glint = aside * aside * aside * aside;
-    auto upwards = smoothstep(-0.68f, 0.41f, ray.y());
+    auto reflection = CarReflection {light, unitNormal, position};
     auto brightness = 0.28f * albedo.x() + 0.64f * albedo.y() + 0.08f * albedo.z();
     auto darkness = 1.f - smoothstep(0.038f, 0.235f, brightness);
 
     auto inPaint =
-        0.083f * (0.833f + 0.301f * upwards + 0.221f * darkness) + 0.451f * glint;
-    auto inGlass = 0.22f * (0.71f + 1.93f * glint);
-    auto inTrim = 0.012f + 0.1f * glint;
+        0.083f * (0.833f + 0.301f * reflection.upwards + 0.221f * darkness)
+        + 0.451f * reflection.glint;
+    auto inTrim = 0.012f + 0.1f * reflection.glint;
 
-    return surroundings
-           * select(isPart(part, CarPart::Paint),
-                    inPaint,
-                    select(isPart(part, CarPart::Glass), inGlass, inTrim));
+    return select(isDarkGlass(part),
+                  reflection.inDarkGlass(),
+                  reflection.surroundings
+                      * select(isPart(part, CarPart::Paint), inPaint, inTrim));
 }
 
 Float3 CarShader::lampRadianceOf(const UInt& part, const UInt& state)

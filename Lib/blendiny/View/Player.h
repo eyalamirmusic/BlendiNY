@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Flight.h"
 #include "FlyingCamera.h"
 
 #include <blendiny/Movement/Walker.h>
@@ -12,7 +13,7 @@ namespace blendiny::View
 // One frame of input, free of any window or device.
 struct PlayerInput
 {
-    // -1 to 1 each: x right, y up and z forward. Only flying uses y.
+    // -1 to 1 each: x right, y straight up and z forward. Only flying uses y.
     Vec3 move {};
 
     // Pointer movement since the last frame, x right and y down.
@@ -21,10 +22,10 @@ struct PlayerInput
     // From -1, turning left at a steady rate, to 1, turning right.
     float turn = 0.f;
 
-    // Wheel notches since the last frame; positive speeds up flying.
-    float speedSteps = 0.f;
+    // As in FlyingCamera::zoomByWheel().
+    float zoomWheelPixels = 0.f;
 
-    // Runs on foot.
+    // Runs on foot and speeds up flying.
     bool fast = false;
 
     // Whether jump was down at any time in this frame, so that no tap is missed.
@@ -50,12 +51,18 @@ public:
 
     // Lands at the standing place nearest to the ground below, or flies on where
     // there is none. Before setWorld() it hovers, and lands once that is called.
+    // Keeps the view, which landing by PlayerInput::switchMode resets.
     void walk();
+
+    // Climbs to a view over the city, and widens a view that was zoomed in.
     void fly();
+
+    // Goes on in the air from there, without a climb.
     void flyFrom(const FlyingCamera& newCamera);
 
-    // Goes on on foot from there, for someone getting out of a vehicle. Only after
-    // setWorld(). A jump key that is already held does nothing until it is let go.
+    // Goes on on foot from there without zoom, for someone getting out of a vehicle.
+    // Only after setWorld(). A jump key that is already held does nothing until it is
+    // let go.
     void standAt(Movement::PlanVector position, float yaw, float pitch);
 
     // On foot, bumps into the crowd, if there is one.
@@ -70,16 +77,23 @@ public:
     const FlyingCamera& getCamera() const { return camera; }
 
 private:
+    void switchMode();
+    void startLanding();
     void land();
+    void takeOff();
+    void lookAndZoom(const PlayerInput& input);
     void updateWalking(const PlayerInput& input,
                        float seconds,
                        Movement::Crowd* crowd);
     void moveCameraToEye();
+    const World::Terrain* getTerrain() const;
 
     FlyingCamera camera;
+    Flight flight;
     std::shared_ptr<const Movement::CollisionWorld> world;
     std::optional<Movement::Walker> walker;
     bool isWaitingToLand = false;
+    bool resetsViewOnLanding = false;
     bool ignoresHeldJump = false;
 };
 } // namespace blendiny::View

@@ -23,7 +23,13 @@ enum class CarPart : std::uint32_t
     Wheel,
 
     // Also turns with the steering.
-    SteeredWheel
+    SteeredWheel,
+
+    // Of a door mirror. Dark glass that nothing shows through.
+    Mirror,
+
+    // The side of a window that faces the cabin.
+    GlassFromInside
 };
 
 // In the car's own space: metres, plus x to its right, minus z to its front and
@@ -35,12 +41,14 @@ struct CarVertex
     // Octahedral: packedNormal().
     eacp::GPU::SNorm16x2 normal;
 
-    // sRGB; alpha is unused. CarPart::Paint takes the car's own colour instead.
+    // sRGB. CarPart::Paint takes the car's own colour instead. Alpha is the tint of
+    // detailed windows, as in CarGlass.h, and else unused.
     eacp::GPU::UNorm8x4 colour;
 
     CarPart part = CarPart::Trim;
 
-    // The middle of the wheel that a wheel's vertices turn around.
+    // The middle of the wheel that a wheel's vertices turn around. Of detailed
+    // windows, x and y are CarGlassPoint::onPane instead.
     Vec3 axle;
 };
 

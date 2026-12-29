@@ -95,7 +95,8 @@ void Crossings::addPathsAcross(const CrosswalkSpan& span, CrossingPathFinder& fi
                               .roadStart = -span.halfLength,
                               .roadEnd = span.halfLength,
                               .halfDepth = span.halfDepth,
-                              .axis = span.axis};
+                              .axis = span.axis,
+                              .demand = span.demand};
 
     for (auto isForwards: {true, false})
     {

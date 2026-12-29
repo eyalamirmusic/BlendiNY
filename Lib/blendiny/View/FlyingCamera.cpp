@@ -7,33 +7,17 @@ namespace blendiny::View
 {
 namespace Maths = eacp::Maths;
 
-namespace
-{
-Vec3 limitedToUnitLength(const Vec3& value)
-{
-    return value * (1.f / std::max(1.f, Maths::length(value)));
-}
-} // namespace
-
 FlyingCamera::FlyingCamera(const FlyingCameraSettings& settingsToUse)
     : settings(settingsToUse)
 {
     setDirection(yaw, pitch);
-    setSpeed(speed);
 }
 
-void FlyingCamera::update(const FlyingCameraInput& input)
+void FlyingCamera::look(const Vec2& counts)
 {
-    setDirection(yaw + input.look.x * settings.radiansPerLookCount,
-                 pitch - input.look.y * settings.radiansPerLookCount);
-    setSpeed(speed * std::pow(settings.speedFactorPerStep, input.speedSteps));
-
-    auto move = limitedToUnitLength(input.move);
-    auto distance = speed * (input.fast ? settings.fastFactor : 1.f) * input.seconds;
-
-    position = position
-               + (getRight() * move.x + getUp() * move.y + getForward() * move.z)
-                     * distance;
+    auto radiansPerCount = getRadiansPerLookCount();
+    setDirection(yaw + counts.x * radiansPerCount,
+                 pitch - counts.y * radiansPerCount);
 }
 
 void FlyingCamera::setPosition(const Vec3& newPosition)
@@ -47,9 +31,26 @@ void FlyingCamera::setDirection(float newYaw, float newPitch)
     pitch = std::clamp(newPitch, -settings.maxPitch, settings.maxPitch);
 }
 
-void FlyingCamera::setSpeed(float metresPerSecond)
+void FlyingCamera::setVerticalFov(float radians)
 {
-    speed = std::clamp(metresPerSecond, settings.minSpeed, settings.maxSpeed);
+    settings.verticalFov = radians;
+}
+
+void FlyingCamera::zoomByWheel(float pixels)
+{
+    if (pixels == 0.f)
+        return;
+
+    setVerticalFov(
+        std::clamp(settings.verticalFov + pixels * settings.zoomRadiansPerWheelPixel,
+                   settings.narrowestFov,
+                   settings.widestFov));
+}
+
+float FlyingCamera::getRadiansPerLookCount() const
+{
+    return Maths::degrees(settings.verticalFov)
+           * settings.lookRadiansPerCountAndFovDegree;
 }
 
 Vec3 FlyingCamera::getForward() const

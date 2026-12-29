@@ -4,6 +4,7 @@
 
 #include <eacp/Core/Maths/Constants.h>
 
+#include <array>
 #include <cmath>
 
 using namespace nano;
@@ -49,9 +50,9 @@ struct CarView final : eacp::GPU::GPUView
         cars.setMovingCars({moving.data(), (std::size_t) moving.size()});
 
         {
-            constexpr auto blueSky = Vec3 {0.1f, 0.2f, 1.f};
-            auto pass = scene.beginPass(frame, blueSky);
+            auto pass = scene.beginPass(frame, sky);
             cars.draw(pass, viewProjection);
+            cars.drawGlass(pass, viewProjection);
         }
 
         scene.present(frame);
@@ -78,6 +79,7 @@ struct CarView final : eacp::GPU::GPUView
     CarRenderer cars;
     SceneTarget scene;
     Cars moving;
+    Vec3 sky {0.1f, 0.2f, 1.f};
     Mat4 viewProjection;
     Vec3 eye;
 };
@@ -573,6 +575,80 @@ auto tCarPlayer = test("CarRenderer/thePlayersCarCanBeLeftOutOfThePicture") =
 
             view.cars.setPlayerCar(std::nullopt);
             check(extentOfCar(view.imageFrom(eye, 6.f)).isEmpty());
+        });
+
+auto tCarWindows = test("CarRenderer/theSkyShowsThroughBothFrontWindows") =
+    withCarView(
+        [](CarView& view)
+        {
+            constexpr auto visible = 4.f;
+            constexpr auto pixelsPerMetre = (float) pictureSize / visible;
+
+            struct Window
+            {
+                VehicleShell shell;
+
+                // Of its middle, in metres.
+                float up = 0.f;
+                float forward = 0.f;
+            };
+
+            const auto pixelAt = [&](float distance, const Window& window)
+            {
+                auto car = carHeading({0.f, -1.f}, window.shell);
+                car.height = -window.up;
+                view.moving = {lit(car)};
+                const auto image = view.imageFrom({distance, 0.f, 0.f}, visible);
+                const auto towardsTheFront = window.forward * pixelsPerMetre;
+                return image.at(pictureMiddle + (int) towardsTheFront,
+                                pictureMiddle);
+            };
+
+            const auto windows =
+                std::array {Window {VehicleShell::Saloon, 1.15f, 0.15f},
+                            Window {VehicleShell::TaxiSuv, 1.3f, 0.2f},
+                            Window {VehicleShell::Van, 1.7f, 1.3f},
+                            Window {VehicleShell::BoxTruck, 1.7f, 1.8f}};
+
+            for (const auto& window: windows)
+            {
+                const auto changeWithTheSky = [&](float distance)
+                {
+                    view.sky = {0.1f, 0.2f, 0.f};
+                    const auto dark = pixelAt(distance, window);
+                    view.sky = {0.1f, 0.2f, 1.f};
+                    return pixelAt(distance, window).b - dark.b;
+                };
+
+                check(changeWithTheSky(eyeDistance) > 0.05f);
+                check(changeWithTheSky(carGlassFadeEnd) == 0.f);
+            }
+        });
+
+auto tCarWindowOrder = test("CarRenderer/theOrderOfTheCarsDoesNotShowInTheirGlass") =
+    withCarView(
+        [](CarView& view)
+        {
+            const auto carBeside = [](float right, VehicleShell shell)
+            {
+                auto car = carHeading({0.f, -1.f}, shell);
+                car.position = {right, 0.f};
+                return lit(car);
+            };
+
+            const auto first = carBeside(0.f, VehicleShell::Saloon);
+            const auto second = carBeside(-3.f, VehicleShell::TaxiSuv);
+            constexpr auto eye = Vec3 {eyeDistance, 2.2f, 1.f};
+
+            view.moving = {first, second};
+            const auto one = view.imageFrom(eye, 4.f);
+            view.moving = {second, first};
+            const auto other = view.imageFrom(eye, 4.f);
+
+            for (auto y = 0; y < pictureSize; y += 4)
+                for (auto x = 0; x < pictureSize; x += 4)
+                    check(eacp::Testing::isNearColor(
+                        one.at(x, y), other.at(x, y), 0.001f));
         });
 
 auto tCarBlack = test("CarRenderer/theShadedSideOfABlackCarIsNotBlack") =

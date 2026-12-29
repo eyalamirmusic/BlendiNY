@@ -12,13 +12,23 @@ constexpr auto greeneStreetRoadHeight = 6.255f;
 constexpr auto greeneStreetEye =
     Maths::Vec3 {-0.15f, greeneStreetRoadHeight + eyeAboveFeet, -73.2f};
 
-constexpr auto flyingPitchDegrees = -12.f;
+struct ViewDirection
+{
+    float yaw = 0.f;
+    float pitch = 0.f;
+    float verticalFov = Maths::radians(65.f);
+};
+
+constexpr auto alongGreeneStreet = ViewDirection {
+    .yaw = 0.172f, .pitch = 0.242f, .verticalFov = Maths::radians(68.f)};
+constexpr auto levelUptown = ViewDirection {};
+constexpr auto downOnTheCity = ViewDirection {.pitch = Maths::radians(-12.f)};
 } // namespace
 
 bool Options::startsOnFoot() const
 {
-    auto opensWindow = snapshot.empty() && !measure;
-    return onFoot || carView || (opensWindow && !x && !y && !z && !eyeHeight);
+    auto hasPosition = x || y || z || eyeHeight;
+    return onFoot || carView || (!measure && !hasPosition);
 }
 
 blendiny::View::FlyingCamera Options::camera() const
@@ -26,10 +36,14 @@ blendiny::View::FlyingCamera Options::camera() const
     auto camera = blendiny::View::FlyingCamera {};
     auto isOnFoot = startsOnFoot();
     auto start = isOnFoot ? greeneStreetEye : camera.getPosition();
+    auto direction = isOnFoot ? alongGreeneStreet : downOnTheCity;
     auto heightAboveGround = eyeHeight;
 
     if (isOnFoot && (x || z))
+    {
+        direction = levelUptown;
         heightAboveGround = eyeAboveFeet;
+    }
 
     start = {x.value_or(start.x), y.value_or(start.y), z.value_or(start.z)};
 
@@ -39,9 +53,13 @@ blendiny::View::FlyingCamera Options::camera() const
         start.y = ground.heightAt({start.x, start.z}) + *heightAboveGround;
     }
 
-    auto pitch = pitchDegrees.value_or(isOnFoot ? 0.f : flyingPitchDegrees);
+    auto radiansOr = [](const std::optional<float>& degrees, float radians)
+    { return degrees ? Maths::radians(*degrees) : radians; };
+
     camera.setPosition(start);
-    camera.setDirection(Maths::radians(yawDegrees), Maths::radians(pitch));
+    camera.setDirection(radiansOr(yawDegrees, direction.yaw),
+                        radiansOr(pitchDegrees, direction.pitch));
+    camera.setVerticalFov(radiansOr(verticalFovDegrees, direction.verticalFov));
     return camera;
 }
 
@@ -82,7 +100,8 @@ std::optional<int> parseOptions(int argc, char* argv[], Options& options)
     cli.flag("--on-foot",
              options.onFoot,
              "start on foot at the standing place nearest to --x and --z, in place "
-             "of flying there; a window with no position starts on foot in SoHo");
+             "of flying there; a window or a snapshot with no position starts on "
+             "foot in SoHo");
     cli.option("--car-view",
                options.carView,
                "start in a car near there instead of on foot, seen by this camera");
@@ -94,6 +113,11 @@ std::optional<int> parseOptions(int argc, char* argv[], Options& options)
                "start this many metres above the ground, in place of --y");
     cli.option("--yaw", options.yawDegrees, "degrees clockwise from uptown");
     cli.option("--pitch", options.pitchDegrees, "degrees above the horizon");
+    cli.option("--fov",
+               options.verticalFovDegrees,
+               "degrees from the bottom of the view to its top")
+        .atLeast(1.f)
+        .atMost(170.f);
     cli.option("--walls",
                options.walls,
                "colour walls by building, or for debugging by type, frontage "

@@ -38,16 +38,18 @@ CarSurfaces::CarSurfaces(eacp::Vector<CarVertex>& verticesToUse,
 
 void CarSurfaces::addVertex(const CarFinish& finish,
                             const Vec3& position,
-                            const Vec3& unitNormal)
+                            const Vec3& unitNormal,
+                            float glassTint,
+                            const Vec3& axleOrPlaceOnPane)
 {
     const auto colour = Color::fromRGB(finish.colour);
 
     vertices.add({.position = position,
                   .normal = packedNormal(unitNormal),
                   .colour = eacp::GPU::UNorm8x4::fromFloats(
-                      colour.r, colour.g, colour.b, 1.f),
+                      colour.r, colour.g, colour.b, glassTint),
                   .part = finish.part,
-                  .axle = axle});
+                  .axle = axleOrPlaceOnPane});
 }
 
 void CarSurfaces::addGrid(const CarFinish& finish,
@@ -68,6 +70,12 @@ void CarSurfaces::addGrid(const CarFinish& finish,
                                       ((float) i + 0.5f) / (float) along,
                                       ((float) j + 0.5f) / (float) across),
                           outwards);
+
+    const auto isGlass = finish.part == CarPart::Glass;
+    const auto isRearGlass = isGlass && surface(0.5f, 0.5f).z > rearCarGlassStart;
+    const auto glassTint = isRearGlass ? rearGlassTint
+                           : isGlass   ? frontCarGlassTint
+                                       : 1.f;
 
     const auto isTurned = facing < 0.f;
     const auto first = (std::uint32_t) vertexCount();
@@ -91,7 +99,11 @@ void CarSurfaces::addGrid(const CarFinish& finish,
                     normal = normal * -1.f;
             }
 
-            addVertex(finish, position, normal);
+            addVertex(finish,
+                      position,
+                      normal,
+                      glassTint,
+                      isGlass ? Vec3 {u, v, 0.f} : axle);
         }
     }
 

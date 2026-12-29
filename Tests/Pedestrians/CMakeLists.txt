@@ -4,6 +4,7 @@ nano_add_executable(PedestriansTests
             CrossingSoakTests.cpp
             CrossingWalkersTests.cpp
             CrossingsTests.cpp
+            CrowdDensityTests.cpp
             PersonPoseTests.cpp
             PersonShapeTests.cpp
             PushedPeopleTests.cpp

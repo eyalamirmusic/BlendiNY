@@ -33,9 +33,20 @@ constexpr auto steepestPitch = 0.26;
 constexpr auto steepestRoll = 0.17;
 
 constexpr auto gapToWall = 0.54;
-constexpr auto sideClearance = 0.25;
-constexpr auto sightStep = 0.1;
-constexpr auto numSightRefinements = 10;
+constexpr auto sightStart = 2.95;
+constexpr auto sightStep = 0.64;
+constexpr auto sightBeyondCamera = 0.32;
+
+constexpr auto chaseDegrees = 54.0;
+constexpr auto extraDegreesWhenFast = 3.0;
+constexpr auto narrowestWidePicture = 1.36;
+constexpr auto degreesPerMissingWidth = 26.0;
+constexpr auto fewestDegrees = 36.0;
+constexpr auto mostDegrees = 91.0;
+
+constexpr auto zoomDegreesPerPixel = 0.021;
+constexpr auto closestZoom = -17.0;
+constexpr auto widestZoom = 19.0;
 
 constexpr auto shortestTeleport = 2.0;
 
@@ -45,13 +56,13 @@ struct Mount
     double up = 0.0;
     double back = 0.0;
     double pitch = 0.0;
-    float verticalFov = 0.f;
+    double degrees = 0.0;
+    double extraDegreesWhenFast = 0.0;
 };
 
-constexpr auto driverMount =
-    Mount {-0.365, 1.126, 0.008, -0.16, eacp::Maths::radians(65.f)};
+constexpr auto driverMount = Mount {-0.365, 1.126, 0.008, -0.16, 65.0, 0.0};
 constexpr auto hoodMount =
-    Mount {0.0, 1.188, -0.906, -0.073, eacp::Maths::radians(66.f)};
+    Mount {0.0, 1.188, -0.906, -0.073, 66.0, extraDegreesWhenFast};
 
 struct LookLimits
 {
@@ -66,6 +77,12 @@ constexpr auto seatLimits = LookLimits {1.6, -0.75, 0.62};
 double wrapped(double angle)
 {
     return std::remainder(angle, 2.0 * pi);
+}
+
+// From 0 at rest to 1.
+double howFast(double speed)
+{
+    return std::min(1.0, std::abs(speed) * 0.06);
 }
 
 PlanVector offsetFrom(const CarPose& car, double yaw, double ahead, double right)
@@ -86,57 +103,24 @@ struct SightLine
 
     bool isBlockedAt(double distance) const
     {
-        auto isBlocked = [&](double right)
-        {
-            auto point = offsetFrom(car, yaw, -distance, right);
-            return world.isInsideBuilding(point.rounded());
-        };
-
-        return isBlocked(0.0) || isBlocked(-sideClearance)
-               || isBlocked(sideClearance);
+        auto point = at(distance).rounded();
+        return !world.isRoad(point)
+               && !world.canStand(point, world.floorHeight(point));
     }
 
     double freeDistance(double wanted) const
     {
-        auto free = 0.0;
-
-        while (free < wanted + gapToWall)
-        {
-            auto next = free + sightStep;
-
-            if (isBlockedAt(next))
-                return std::clamp(wallBetween(free, next) - gapToWall, 0.0, wanted);
-
-            free = next;
-        }
+        for (auto sample = sightStart; sample < wanted + sightBeyondCamera;
+             sample += sightStep)
+            if (isBlockedAt(sample))
+                return std::max(CarCamera::shortestDistance, sample - gapToWall);
 
         return wanted;
-    }
-
-    // Finds what is too thin for freeDistance() to notice.
-    double steppedOutOfWalls(double distance) const
-    {
-        while (distance > 0.0 && isBlockedAt(distance))
-            distance -= sightStep;
-
-        return std::max(0.0, distance);
     }
 
     const CollisionWorld& world;
     CarPose car;
     double yaw = 0.0;
-
-private:
-    double wallBetween(double free, double blocked) const
-    {
-        for (auto pass = 0; pass < numSightRefinements; ++pass)
-        {
-            auto middle = (free + blocked) * 0.5;
-            (isBlockedAt(middle) ? blocked : free) = middle;
-        }
-
-        return free;
-    }
 };
 } // namespace
 
@@ -194,7 +178,7 @@ void CarCamera::update(const CollisionWorld& world, const CarCameraInput& input)
     if (isTeleport(input))
         recentre();
 
-    auto snap = isTeleport(input) || viewChanged || input.lookBack != wasLookingBack;
+    auto snap = isTeleport(input) || viewChanged;
 
     turnHead(input);
     moveTo(world, input, snap);
@@ -203,7 +187,20 @@ void CarCamera::update(const CollisionWorld& world, const CarCameraInput& input)
 void CarCamera::snapTo(const CollisionWorld& world, const CarPose& car, double speed)
 {
     recentre();
+    zoomDegrees = 0.0;
     moveTo(world, {.car = car, .speed = speed}, true);
+}
+
+void CarCamera::zoom(double wheelPixels)
+{
+    zoomDegrees = std::clamp(
+        zoomDegrees + wheelPixels * zoomDegreesPerPixel, closestZoom, widestZoom);
+}
+
+void CarCamera::setAspectRatio(double newRatio)
+{
+    aspectRatio = newRatio;
+    setFieldOfView(widePictureDegrees);
 }
 
 void CarCamera::setView(CarView newView)
@@ -211,6 +208,7 @@ void CarCamera::setView(CarView newView)
     view = newView;
     viewChanged = true;
     recentre();
+    zoomDegrees = 0.0;
 }
 
 void CarCamera::showNextView()
@@ -235,16 +233,22 @@ bool CarCamera::isTeleport(const CarCameraInput& input) const
 void CarCamera::turnHead(const CarCameraInput& input)
 {
     if (input.lookBack)
+    {
+        secondsUntilRecentring =
+            std::max(0.0, secondsUntilRecentring - input.seconds);
         return;
+    }
 
     if (input.look.x != 0.f || input.look.y != 0.f)
     {
         auto& limits = view == CarView::Chase ? chaseLimits : seatLimits;
+        auto radiansPerCount =
+            radiansPerLookCount * eacp::Maths::degrees((double) pose.verticalFov);
 
-        lookYaw = std::clamp(wrapped(lookYaw + input.look.x * radiansPerLookCount),
+        lookYaw = std::clamp(wrapped(lookYaw + input.look.x * radiansPerCount),
                              -limits.yaw,
                              limits.yaw);
-        lookPitch = std::clamp(lookPitch - input.look.y * radiansPerLookCount,
+        lookPitch = std::clamp(lookPitch - input.look.y * radiansPerCount,
                                limits.lowestPitch,
                                limits.highestPitch);
         secondsUntilRecentring = lookHoldSeconds;
@@ -294,7 +298,7 @@ void CarCamera::moveTo(const CollisionWorld& world,
     if (view == CarView::Chase || input.lookBack)
         chase(world, input, snap);
     else
-        rideIn(input.car);
+        rideIn(input);
 
     lastCar = input.car;
     wasLookingBack = input.lookBack;
@@ -305,7 +309,7 @@ void CarCamera::chase(const CollisionWorld& world,
                       const CarCameraInput& input,
                       bool snap)
 {
-    auto fast = std::min(1.0, std::abs(input.speed) * 0.06);
+    auto fast = howFast(input.speed);
     auto yaw = trailingYaw.value + (input.lookBack ? pi : lookYaw);
     auto wanted = (restingDistance + 0.56 * fast) * std::cos(lookPitch);
 
@@ -317,7 +321,7 @@ void CarCamera::chase(const CollisionWorld& world,
     else
         distance.follow(free, distanceRate, input.seconds);
 
-    distance.value = sight.steppedOutOfWalls(std::min(distance.value, free));
+    distance.value = std::min(distance.value, free);
 
     auto place = sight.at(distance.value);
     auto raise = (wanted - distance.value) * liftPerLostMetre;
@@ -325,15 +329,14 @@ void CarCamera::chase(const CollisionWorld& world,
         std::clamp(world.floorHeight(place.rounded()) - carHeight.target, -1.0, 1.0);
 
     if (snap)
-    {
         lift.snapTo(raise);
-        slopeBehind.snapTo(slope);
-    }
     else
-    {
         lift.follow(raise, liftRate, input.seconds);
+
+    if (snap || input.lookBack != wasLookingBack)
+        slopeBehind.snapTo(slope);
+    else
         slopeBehind.follow(slope, groundRate, input.seconds);
-    }
 
     auto height = std::max(lowestHeight,
                            restingHeight + lift.value + 0.17 * fast
@@ -346,11 +349,12 @@ void CarCamera::chase(const CollisionWorld& world,
     pose.yaw = (float) wrapped(yaw);
     pose.pitch = (float) pitch;
     pose.roll = 0.f;
-    pose.verticalFov = eacp::Maths::radians((float) (54.0 + 3.0 * fast));
+    setFieldOfView(chaseDegrees + zoomDegrees + extraDegreesWhenFast * fast);
 }
 
-void CarCamera::rideIn(const CarPose& car)
+void CarCamera::rideIn(const CarCameraInput& input)
 {
+    auto& car = input.car;
     auto& mount = view == CarView::Driver ? driverMount : hoodMount;
 
     auto rolledRight =
@@ -368,6 +372,20 @@ void CarCamera::rideIn(const CarPose& car)
     pose.pitch =
         (float) (mount.pitch + carPitch.value * std::cos(lookYaw) + lookPitch);
     pose.roll = (float) (carRoll.value * std::cos(lookYaw));
-    pose.verticalFov = mount.verticalFov;
+    setFieldOfView(mount.degrees + zoomDegrees
+                   + mount.extraDegreesWhenFast * howFast(input.speed));
+}
+
+void CarCamera::setFieldOfView(double degreesInWidePicture)
+{
+    widePictureDegrees = degreesInWidePicture;
+
+    auto missingWidth = std::max(0.0, narrowestWidePicture - aspectRatio);
+    auto degrees =
+        std::clamp(widePictureDegrees + missingWidth * degreesPerMissingWidth,
+                   fewestDegrees,
+                   mostDegrees);
+
+    pose.verticalFov = (float) eacp::Maths::radians(degrees);
 }
 } // namespace blendiny::View

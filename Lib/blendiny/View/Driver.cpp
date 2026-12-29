@@ -64,8 +64,36 @@ void Driver::update(Player& player,
         if (stoppingToGetOut && Movement::canLeave(ride->car))
             getOut(player, movingCars);
     }
-    else if (!driving && ride && distanceToCar(player) > parkedCarReach)
+    else if (!driving && ride
+             && (!player.isWalking() || distanceToCar(player) > parkedCarReach))
         ride.reset();
+}
+
+void Driver::takeOff(Player& player)
+{
+    if (!driving)
+        return;
+
+    constexpr auto aboveCamera = 8.f;
+    constexpr auto lowestAboveGround = 11.f;
+    constexpr auto pitch = -0.38f;
+    constexpr auto verticalFov = eacp::Maths::radians(70.f);
+
+    auto car = PlanVector {ride->car.x, ride->car.z}.rounded();
+    auto view = ride->camera.getPose();
+    auto height = std::max(view.position.y + aboveCamera,
+                           world->getTerrain().heightAt(car) + lowestAboveGround);
+
+    auto camera = player.getCamera();
+    camera.setPosition({car.x, height, car.z});
+    camera.setDirection(view.yaw, pitch);
+    camera.setVerticalFov(verticalFov);
+    player.flyFrom(camera);
+
+    driving = false;
+    stoppingToGetOut = false;
+    pushed.clear();
+    ride.reset();
 }
 
 void Driver::getIn(const Player& player, std::span<const Body> movingCars)
@@ -73,24 +101,21 @@ void Driver::getIn(const Player& player, std::span<const Body> movingCars)
     if (driving)
         return;
 
-    if (!player.isWalking() || world == nullptr || streets == nullptr)
+    if (world == nullptr || streets == nullptr)
     {
-        eacp::LOG("Only someone on foot can get into a car");
+        eacp::LOG("Nobody can get into a car before the streets are loaded");
         return;
     }
 
-    if (ride && distanceToCar(player) < returnReach)
+    if (ride && player.isWalking() && distanceToCar(player) < returnReach)
         ride->camera.snapTo(*world, ride->car.pose());
     else
     {
-        auto pose = streets->findPlaceForCar(
-            *world, planPosition(player), player.getCamera().getYaw(), movingCars);
+        auto pose = findPlaceForCar(player, movingCars);
 
         if (!pose)
         {
-            eacp::LOG("There is no clear lane within ",
-                      Movement::PickupStreets::reach,
-                      " m for a car, so walking goes on");
+            eacp::LOG("There is no clear lane near enough for a car");
             return;
         }
 
@@ -101,9 +126,23 @@ void Driver::getIn(const Player& player, std::span<const Body> movingCars)
         ride.emplace(Ride {.car = car, .camera = CarCamera {*world, *pose}});
     }
 
+    ride->camera.setAspectRatio(aspectRatio);
     ride->lookingBack = false;
+    ride->streetFoundFrom.reset();
     driving = true;
     stoppingToGetOut = false;
+}
+
+std::optional<Movement::CarPose>
+    Driver::findPlaceForCar(const Player& player,
+                            std::span<const Body> movingCars) const
+{
+    auto position = planPosition(player);
+    auto yaw = player.getCamera().getYaw();
+
+    return player.isWalking()
+               ? streets->findPlaceForCar(*world, position, yaw, movingCars)
+               : streets->findPlaceFromTheAir(*world, position, yaw, movingCars);
 }
 
 void Driver::setView(CarView newView)
@@ -113,6 +152,26 @@ void Driver::setView(CarView newView)
 
     ride->camera.setView(newView);
     ride->camera.snapTo(*world, ride->car.pose(), ride->car.speed);
+}
+
+void Driver::setWeather(double newWetness, double newRain)
+{
+    wetness = newWetness;
+    rain = newRain;
+}
+
+void Driver::zoom(double wheelPixels)
+{
+    if (driving)
+        ride->camera.zoom(wheelPixels);
+}
+
+void Driver::setAspectRatio(double newRatio)
+{
+    aspectRatio = newRatio;
+
+    if (ride)
+        ride->camera.setAspectRatio(newRatio);
 }
 
 bool Driver::isCarVisible() const
@@ -153,9 +212,36 @@ eacp::Vector<Body> Driver::bodiesInReach(std::span<const Body> movingCars) const
     return bodies;
 }
 
+Movement::RoadConditions Driver::roadUnderCar()
+{
+    constexpr auto squaredDistanceBetweenLookups = 13.0;
+
+    auto middle = PlanVector {ride->car.x, ride->car.z};
+    auto& foundFrom = ride->streetFoundFrom;
+
+    auto hasMovedOn = [&]
+    {
+        auto x = middle.x - foundFrom->x;
+        auto z = middle.z - foundFrom->z;
+        return x * x + z * z >= squaredDistanceBetweenLookups;
+    };
+
+    if (!foundFrom || hasMovedOn())
+    {
+        ride->streetYaw = streets->yawAlongStreet(ride->car.pose());
+        foundFrom = middle;
+    }
+
+    return {.wetness = wetness,
+            .rain = rain,
+            .stonePaving = world->isInSoho(middle),
+            .laneYaw = ride->streetYaw};
+}
+
 void Driver::drive(const DriverControls& controls, std::span<const Body> movingCars)
 {
-    auto& [car, camera, lookingBack] = *ride;
+    auto& car = ride->car;
+    auto& camera = ride->camera;
     auto seconds = std::clamp(controls.seconds, 0.0, (double) Player::longestFrame);
     auto pedals = stoppingToGetOut ? 0.0 : controls.pedals;
     auto bodies = bodiesInReach(movingCars);
@@ -165,7 +251,7 @@ void Driver::drive(const DriverControls& controls, std::span<const Body> movingC
                  .brake = std::clamp(-pedals, 0.0, 1.0),
                  .steering = -std::clamp(controls.steering, -1.0, 1.0),
                  .handbrake = controls.handbrake || stoppingToGetOut},
-                {},
+                roadUnderCar(),
                 *world,
                 std::span {bodies},
                 seconds);
@@ -177,7 +263,7 @@ void Driver::drive(const DriverControls& controls, std::span<const Body> movingC
     if (controls.showNextView)
         camera.showNextView();
 
-    lookingBack = controls.lookBack;
+    ride->lookingBack = controls.lookBack;
     camera.update(*world,
                   {.car = car.pose(),
                    .speed = car.speed,
