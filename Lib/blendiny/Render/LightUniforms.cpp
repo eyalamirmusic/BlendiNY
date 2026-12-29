@@ -153,6 +153,29 @@ Float3 LightUniforms::metalHighlight(const Float3& facingReflectance,
            * (lobe.share * highlightStrength);
 }
 
+Float3 LightUniforms::partlyMetal(const Float3& albedo,
+                                  const Float& metalness,
+                                  const Float3& unitNormal,
+                                  const Float3& worldPosition,
+                                  const Float& roughness,
+                                  const Float& sunVisibility,
+                                  const Float& highlightShare) const
+{
+    constexpr auto reflectanceWithoutMetal = 0.04f;
+
+    auto mirroredSky = albedo * skyIrradiance(unitNormal)
+                       * (metalness * std::numbers::inv_pi_v<float>);
+
+    return diffuse(albedo * (1.f - metalness), unitNormal, sunVisibility)
+           + mirroredSky
+           + metalHighlight(albedo * metalness
+                                + (1.f - metalness) * reflectanceWithoutMetal,
+                            unitNormal,
+                            worldPosition,
+                            widenedByBends(roughness, unitNormal),
+                            sunVisibility * highlightShare);
+}
+
 Float LightUniforms::bendInPixel(const Float3& unitNormal)
 {
     auto bend = max(abs(dfdx(unitNormal)), abs(dfdy(unitNormal)));

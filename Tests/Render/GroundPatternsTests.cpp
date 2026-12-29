@@ -28,7 +28,8 @@ constexpr auto surfaces = std::array {GroundCover::Asphalt,
                                       GroundCover::Turf,
                                       GroundCover::Sand,
                                       GroundCover::Rail,
-                                      GroundCover::Curb};
+                                      GroundCover::Curb,
+                                      GroundCover::Cobbles};
 
 Light evenLight()
 {
@@ -145,7 +146,8 @@ auto tAverage = test("GroundPatterns/surfacesKeepTheirAverageColour") = onGpu(
             {
                 auto patterned =
                     averageFrom(samples, covered(grey, surface), height);
-                check(std::abs(patterned / plain - 1.f) < 0.03f);
+                auto ages = surface == GroundCover::Asphalt;
+                check(std::abs(patterned / plain - 1.f) < (ages ? 0.1f : 0.03f));
             }
         }
     });

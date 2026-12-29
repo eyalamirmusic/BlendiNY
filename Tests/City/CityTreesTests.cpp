@@ -248,7 +248,8 @@ auto tFooting = test("CityTrees/trunksOfTheWholeCityMeetTheDrawnGround") = []
     auto numSteep = 0;
     auto numWithRootsInTheAir = 0;
 
-    for (auto& [key, meshes, roadPaint, sportsGrounds]: city.tiles)
+    for (auto& [key, meshes, roadPaint, sportsGrounds, laneGuides, covers]:
+         city.tiles)
     {
         auto triangles = TrianglesByPlace {meshes.groundAndRoofs};
 

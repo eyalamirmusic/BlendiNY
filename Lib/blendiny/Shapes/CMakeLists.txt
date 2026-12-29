@@ -18,11 +18,15 @@ target_sources(blendiny-shapes PRIVATE
         Parapets.cpp
         Rings.cpp
         RoadMarkingMesh.cpp
+        RoadwayMap.cpp
         RoofDetailMesh.cpp
         RoofDetails.cpp
         RoofFrame.cpp
+        SohoBlocks.cpp
         SohoBuildings.cpp
+        SohoCovers.cpp
         SohoGround.cpp
+        SohoSlabs.cpp
         TreeCrowns.cpp
         TreeShapes.cpp
         Triangulate.cpp

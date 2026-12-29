@@ -43,6 +43,17 @@ struct LightUniforms
                                      const eacp::GPU::Float& roughness,
                                      const eacp::GPU::Float& sunVisibility) const;
 
+    // diffuse() and sunHighlight() of a surface that is iron by a share of `metalness`,
+    // rough enough to mirror the average of the sky. `highlightShare` scales the sun's
+    // highlight.
+    eacp::GPU::Float3 partlyMetal(const eacp::GPU::Float3& albedo,
+                                  const eacp::GPU::Float& metalness,
+                                  const eacp::GPU::Float3& unitNormal,
+                                  const eacp::GPU::Float3& worldPosition,
+                                  const eacp::GPU::Float& roughness,
+                                  const eacp::GPU::Float& sunVisibility,
+                                  const eacp::GPU::Float& highlightShare) const;
+
     // How much the normal changes from one pixel to the next. For the fragment stage,
     // outside any branch.
     static eacp::GPU::Float bendInPixel(const eacp::GPU::Float3& unitNormal);

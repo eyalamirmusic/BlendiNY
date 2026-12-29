@@ -93,7 +93,7 @@ struct PaneView final : eacp::GPU::GPUView
 {
     PaneView(int samples, const Pane& paneToShow)
         : pane(paneToShow)
-        , walls(samples)
+        , walls(samples, WallColours::plain)
         , scene(samples)
     {
         setSampleCount(1);

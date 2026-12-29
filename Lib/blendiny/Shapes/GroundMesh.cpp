@@ -26,7 +26,6 @@ constexpr auto surfaceLevels = std::array {-0.145f,
                                            0.014f};
 
 constexpr auto shoreSurface = 2;
-constexpr auto kerbDrop = 0.245f;
 constexpr auto seaWallBottom = -1.6f;
 
 // Kerbs that turn by less than two degrees share their corner's vertices.
@@ -900,6 +899,8 @@ private:
                   const eacp::Vector<GroundPoint>& points)
     {
         surface = layer.surface;
+        isCobbled = layer.isCobbled;
+        isSohoStone = layer.isSohoStone;
         level = groundLevelOf(surface);
         heightTolerance = heightToleranceOf(surface);
 
@@ -1004,7 +1005,7 @@ private:
             return;
 
         mesh.indices.add({from, to, from + 1, to, to + 1, from + 1});
-        mesh.kerbs.add({from, to, surface});
+        mesh.kerbs.add({from, to, surface, isSohoStone});
     }
 
     // The post's top vertex; its bottom one is next.
@@ -1047,13 +1048,23 @@ private:
                    int vertexSurface)
     {
         auto [x, z] = point.rounded();
-        mesh.vertices.add(
-            {x, height, z, normal.x, normal.y, normal.z, vertexSurface});
+        auto isTop = vertexSurface != kerbSurface;
+        mesh.vertices.add({x,
+                           height,
+                           z,
+                           normal.x,
+                           normal.y,
+                           normal.z,
+                           vertexSurface,
+                           isCobbled && isTop,
+                           isSohoStone && isTop});
     }
 
     TileTerrain terrain;
     std::unordered_map<std::uint64_t, int> kerbPosts;
     int surface = 0;
+    bool isCobbled = false;
+    bool isSohoStone = false;
     float level = 0.f;
     double heightTolerance = 0.0;
 };

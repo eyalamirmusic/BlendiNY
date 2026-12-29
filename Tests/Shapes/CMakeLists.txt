@@ -11,7 +11,9 @@ nano_add_executable(ShapesTests
             RoadMarkingMeshTests.cpp
             RoofFrameTests.cpp
             SohoBuildingsTests.cpp
+            SohoCoversTests.cpp
             SohoGroundTests.cpp
+            SohoSlabsTests.cpp
             TreeLevelTests.cpp
             TreeShapesTests.cpp
             TriangulateTests.cpp

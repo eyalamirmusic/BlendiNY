@@ -64,6 +64,18 @@ because there is always some wall between two openings. A pixel that outgrows it
 or storey covers several kinds, so their designs are mixed by their shares of the
 pixel and nothing shimmers at a distance.
 
+`WallMaterial` lays bricks, or courses of stone, and stains over the wall's colour. It
+reads them from `WallField`, one small texture sampled at three sizes whose repeats do
+not line up. Its mipmaps turn bricks into their mean at a distance. Trim and window
+frames take the stains only, and glass takes nothing. `WallColours::plain` leaves all of
+it out, for tests that compare colours.
+
+Up close, `WallScans` lays a scan of real masonry over that: clinker or common brick, or
+ashlar on stone. Its courses follow world coordinates, so they go on from one wall to
+the next, and it fades out between 5 and 19 cm to a pixel. To hide the repeats, common
+brick swaps pairs of bricks and clinker shows some runs shifted. Until the scans have
+loaded the walls keep their generated bricks.
+
 `Glass` follows the reflected ray, but mirrors no real buildings. Windows brighten where
 the ray nears the sun, and low ones where they face east, since the houses opposite
 stand in the afternoon sun. The opaque glass between them goes by the ray's height
@@ -155,14 +167,114 @@ joints, kerb stones and gutters. The alpha of a vertex's colour names its patter
 (`GroundCover`); an opaque vertex, as on a roof, has none.
 
 - **The average stays.** Each pattern is divided by its own average, so the colour
-  in the mesh is still the one that shows from afar.
+  in the mesh is still the one that shows from afar. Asphalt is an exception: its
+  age decides how dark it is. So is SoHo's stone, whose colour is a tint.
 - **Nothing shimmers.** Noise is read from the mip level that fits the pixel, lines
   thinner than a pixel keep their average darkness, and the noise of single slabs
   fades out before a slab is as small as a pixel.
+- **Asphalt and concrete.** `GroundScans` multiplies the patterns of roads, sidewalks,
+  the land below them and kerbs by scans from `GroundTextures`, each divided by its
+  average. Every flag shows its own part of the scan, and a second, turned copy hides
+  the repeats. The upright face of a kerb is folded out into the ground's plane, or
+  the scan would show stripes there. Where a pixel is wider than about 5 cm even
+  across its short side, the scans fade into their average, because from above their
+  repeats would show.
+- **Stained sidewalks.** `SidewalkStains` lays dirt along the joints, more of it where
+  two pours meet at every third one, and flattened gum over the concrete, by the
+  original's formulas. At most one piece of gum lies in each cell of 23 cm, and gum
+  fades out where a pixel is a few times its size. The mesh knows neither how far a
+  sidewalk's kerb is nor where shops are, so the shader takes what the original takes
+  where it finds none: a kerb 4 m away and no shops. That leaves out the original's
+  splash marks along the kerb, and there is less gum than the original has in shopping
+  streets.
+- **SoHo's stone.** `sohoStoneOver()` shades SoHo's sidewalks by the original's
+  formula for the slabs of its cast-iron streets: the scan of concrete, greyed, under
+  stains, gum, moisture and dirt along the kerb. The kerbs are the `SohoRoad`s in
+  `SohoStone.h`, which only fits SoHo. The noise is that of the other sidewalks, so
+  single stains are not where the original has them.
+- **SoHo's slabs.** Every slab of `Shapes::sohoSlabs()` is a quad of its own tint, lifted
+  in depth and drawn before the plain `SohoStone` under it, which hides cracks between
+  them and is not shaded. Its vertices carry their corner in place of a normal. From how
+  fast that changes, the shader works out the slab's size and so how far each pixel is
+  from its joints. The cover names the kind of stone: where slabs are smaller than a
+  pixel, they fade into that stone's average, and kerb stones into the granite's.
+  The upright face of a kerb stone is a second quad with the same tint, drawn over the
+  ground's own kerb. It is shaded as stone right at the kerb, folded out into the
+  ground's plane.
+- **Worn asphalt.** `RoadWear` darkens, cracks and patches the asphalt by the
+  original's formulas. A `RoadWearMap` of the whole city tells it where: a point every
+  10 m has the age and the wear from `World::PavementSurvey`, and the number of a block
+  of 4 x 4 cells if lanes pass there. A cell of 2.5 m holds the direction of its lane
+  and how far its middle lies from the lane's centre, in four bytes. The shader works
+  out the distance of each pixel from that, for the four cells around it, and mixes the
+  results rather than the distances, so tracks stay sharp and run on across cells and
+  tiles. `City::laneGuidesOf()` finds the lanes: between the painted lines where there
+  are any, and else along the traffic's paths.
+- **Cuts in the road.** `RoadCut` places at most one in every cell of 8.6 x 12.8 m, by
+  the noise alone.
+- **Iron covers.** `RoadCovers` draws the manhole covers of the asphalt into the road by
+  the original's formulas, in the middle of a cut or where a cut would have been.
+  `CellCovers` works out on the CPU which cells have one, `City::cityCoversOf()` drops
+  those too close to a kerb, a tile's border or a highway's lanes, and a point of the
+  `RoadWearMap` keeps the rest: four of its bits, one for each cell that can have its
+  middle there. `cityCastingBytes()` draws the relief of four castings, of which roads
+  have the sewer's and the electric one, and chalk lines for the utility's marks around
+  some of them. Covers wait for the `GroundTextures`, and fade
+  out before a pixel is as large as half of one. Paint runs over them.
+- **Grass.** Parks and turf mix two copies of one brown scan and tint them green by the
+  original's formula, divided by its average. Turf is about half one even green. The
+  scan's normals tilt the ground.
+- **Texture slots.** The ground's shader uses all 16. Direct3D has samplers in the
+  first eight only, so `visit()` names samplers before the scans they read, and
+  `visitWithoutSamplers()` comes last, for the two scans of grass, the two textures of
+  `RoadWear` and that of `RoadCovers`:
+
+  | Slots | What |
+  |---|---|
+  | 0 | shadow maps |
+  | 1 | noise |
+  | 2 | sampler of asphalt, concrete, grass and iron covers |
+  | 3 to 5 | concrete, asphalt and its normals |
+  | 6 | sampler of cobbles |
+  | 7 to 10 | noise and scans of cobbles |
+  | 11, 12 | grass and its normals |
+  | 13, 14 | `RoadWear` |
+  | 15 | `RoadCovers` |
+- **Cobbles.** `Cobbles` replaces the colour, normal and roughness of
+  `GroundCover::Cobbles` with granite from `GroundTextures`. Stones lie across the
+  road and turn along it beside the kerb. Each course is shifted and stretched, so
+  the scans are read with the gradients of the unshifted place. Joints fade out
+  before a stone is as small as a pixel, and from there on the gradients grow until
+  they average the whole scan, or the shifts of the courses would flicker. The pattern finds the road's centre line from
+  the x of the place alone, which only fits SoHo's streets.
+- **Asphalt in the cobbles.** `Cobbles` fills the original's straight cuts, the last
+  40 cm before a crossing and scattered remnants with asphalt. The cuts repeat every
+  145 m along a road. On Greene Street's core they lie where the original has them; on
+  other blocks the original shifts them by a random distance, which the port does not
+  know. A cut narrower than a pixel keeps its share of asphalt. The asphalt's grain
+  comes from `GroundScans`' concrete.
 - **Strips on the ground.** The granite along a sidewalk and the gutter beside it
   lie exactly on the surface below them, and the depth test sees them 6 mm higher.
   That is less than road paint, so paint covers a gutter. From afar both take on the
   colour of the surface below.
+
+`embeddedScanLevels` reads a scan, JPEG or WebP, and builds its smaller levels. The
+WebP files go through `decodeWebP`, because eacp only reads PNG and JPEG on every
+platform. Those of walls hold numbers in all four channels, so alpha stays straight.
+
+## SoHo's iron covers
+
+`CoverRenderer` draws SoHo's manhole covers and the small valve covers in its
+sidewalks, after the ground and before the road paint. A `CoverMesh` holds discs of iron
+and a ring of dark cut with a rough edge around each. They share their corners and lie
+exactly on the ground. The depth test sees them 12 mm higher, more than SoHo's slabs,
+and they write no depth, so the lens sees the ground there.
+
+`coverPlateBytes()` draws their artwork by the original's formulas and random numbers:
+three plates side by side, with letters from `StrokeLetters` in place of Arial. It
+blends in whole bytes, so all systems get the same texels. The original's bump map is
+left out: its version of Three.js makes it tilt the surface by less than 0.003. The
+light that so rough a metal mirrors is taken as the average of the sky.
 
 ## Road paint
 

@@ -10,6 +10,9 @@ namespace blendiny::Shapes
 // The surface code every kerb face carries, whichever surface it drops from.
 constexpr auto kerbSurface = 11;
 
+// Metres from a kerb's top to the bottom of its face, anywhere but at the shore.
+constexpr auto kerbDrop = 0.245f;
+
 struct GroundVertex
 {
     // World metres.
@@ -23,6 +26,10 @@ struct GroundVertex
 
     // GroundLayer::surface, or kerbSurface.
     int surface = 0;
+
+    // Those of GroundLayer, but never on a kerb face.
+    bool isCobbled = false;
+    bool isSohoStone = false;
 };
 
 // A straight stretch of a kerb's top, by the vertices at its ends. Its surface is on
@@ -32,8 +39,9 @@ struct KerbEdge
     std::uint32_t from = 0;
     std::uint32_t to = 0;
 
-    // GroundLayer::surface of the surface that ends here.
+    // Those of the GroundLayer that ends here.
     int surface = 0;
+    bool isSohoStone = false;
 };
 
 struct GroundMesh

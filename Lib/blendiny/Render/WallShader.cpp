@@ -104,6 +104,9 @@ UInt BuildingFields::strips() const
 WallShader::WallShader(WallColours coloursToUse)
     : colours(coloursToUse)
 {
+    if (showsMaterial())
+        material.load();
+
     compile();
 }
 
@@ -112,6 +115,9 @@ void WallShader::reflectMembers(ShaderVisitor& visitor)
     EACP_GPU_FIELDS(visitor, viewProjection, eye, walls, buildings)
     light.visit(visitor);
     shadow.visit(visitor);
+
+    if (showsMaterial())
+        material.visit(visitor);
 }
 
 void WallShader::define()
@@ -143,7 +149,12 @@ void WallShader::define()
     const Float3& towardsSun = light.towardsSun;
     auto sun = SunOnWall {towardsSun.y() / max(facingSun, leastFacingSun),
                           facingSun * sunVisibility};
-    auto sight = Sight {surfaceNormal, towardsEye, place.y(), sun};
+    auto onCourses = CoursedPlace {
+        float2(place.x() * surfaceNormal.z() - place.z() * surfaceNormal.x(),
+               place.y()),
+        var(dfdx(pointOnWall)).get(),
+        var(dfdy(pointOnWall)).get()};
+    auto sight = Sight {surfaceNormal, towardsEye, place.y(), sun, onCourses};
     auto surface = surfaceOf(wall, building, pointOnWall, sight);
 
     auto radiance =
@@ -258,7 +269,6 @@ WallShader::Surface WallShader::buildingSurface(const WallFields& wall,
                                                 const Facade& facade,
                                                 const Sight& sight)
 {
-    constexpr auto foundation = Vec3 {0.0885f, 0.0836f, 0.075f};
     constexpr auto coolOffice = Vec3 {0.011f, 0.015f, 0.019f};
     constexpr auto warmOffice = Vec3 {0.039f, 0.03f, 0.021f};
     constexpr auto room = Vec3 {0.017f, 0.019f, 0.021f};
@@ -275,10 +285,9 @@ WallShader::Surface WallShader::buildingSurface(const WallFields& wall,
            strip,
            stripParts] = facade;
 
-    auto backing = masonryColour(wall, building);
-    auto trim = trimColourOf(building, backing);
+    auto [backing, trim, sash, foundation] =
+        paintsOf(wall, building, place, sight.onCourses);
     auto masonry = mix(backing, trim, groundTrimShare(building, ground));
-    auto sash = sashColourOf(building);
     auto office = select(isOffice(building), 1.f, 0.f);
     auto firstPane = paneKeyOf(wall, building);
     auto pane = paneSightOf(
@@ -332,7 +341,7 @@ WallShader::Surface WallShader::buildingSurface(const WallFields& wall,
 
     auto buried = foundationCoverage(layout, place);
 
-    return {mix(albedo, constantAlbedo(foundation), buried), glow * (1.f - buried)};
+    return {mix(albedo, foundation, buried), glow * (1.f - buried)};
 }
 
 Float3 WallShader::windowColours(const Facade& facade)
@@ -366,20 +375,63 @@ Float3 WallShader::trimColours(const Facade& facade)
            + colour(TrimPart::trim) * cornice.trim;
 }
 
-Float3 WallShader::masonryColour(const WallFields& wall,
-                                 const BuildingFields& building)
+WallShader::Paints WallShader::paintsOf(const WallFields& wall,
+                                        const BuildingFields& building,
+                                        const FacadePlace& place,
+                                        const CoursedPlace& onCourses)
 {
-    constexpr auto weathering = Vec3 {0.78f, 0.752f, 0.71f};
+    constexpr auto foundation = Vec3 {0.0885f, 0.0836f, 0.075f};
+
+    auto backings = cleanBackings(building);
+    auto masonry = masonryColour(wall, building, backings);
+    auto paints = Paints {masonry,
+                          trimColourOf(building, masonry),
+                          sashColourOf(building),
+                          constantAlbedo(foundation)};
+
+    if (showsMaterial())
+    {
+        auto weathering = material.weatheringAt(building, place);
+        auto weathered = weatheredBackings(backings, building, place, weathering);
+        weathered.masonry =
+            material.scans.laidOver(*this,
+                                    weathered.masonry,
+                                    backings.masonry * weathering.variation,
+                                    building,
+                                    onCourses);
+
+        paints.masonry = masonryColour(wall, building, weathered);
+        paints.trim = paints.trim * weathering.variation;
+        paints.sash = paints.sash * weathering.variation;
+        paints.foundation = paints.foundation * weathering.variation;
+    }
+
+    return paints;
+}
+
+WallBackings WallShader::cleanBackings(const BuildingFields& building)
+{
     constexpr auto panels = Vec3 {0.379f, 0.371f, 0.348f};
     constexpr auto panelShare = 0.62f;
 
-    auto type = building.type();
     auto palette = linearFromSrgb(unpackUnorm8x4(building.colour).xyz());
-    auto blank = select(type == midCenturyOffice || type == curtainWall,
-                        mix(palette, constantAlbedo(panels), panelShare),
-                        palette * constantAlbedo(weathering));
+    return {palette,
+            metalColourOf(building),
+            mix(palette, constantAlbedo(panels), panelShare)};
+}
 
-    auto front = select(type == curtainWall, metalColourOf(building), palette);
+Float3 WallShader::masonryColour(const WallFields& wall,
+                                 const BuildingFields& building,
+                                 const WallBackings& backings)
+{
+    constexpr auto exposure = Vec3 {0.78f, 0.752f, 0.71f};
+
+    auto type = building.type();
+    auto blank = select(type == midCenturyOffice || type == curtainWall,
+                        backings.panels,
+                        backings.masonry * constantAlbedo(exposure));
+
+    auto front = select(type == curtainWall, backings.metal, backings.masonry);
 
     return select(isBlankWall(wall), blank, front);
 }

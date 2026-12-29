@@ -81,6 +81,12 @@ struct GroundLayer
     // Always the value of a Surface: see Surface.h.
     int surface = 0;
 
+    // Asphalt to everything but the eye.
+    bool isCobbled = false;
+
+    // A sidewalk like any other to everything but the eye.
+    bool isSohoStone = false;
+
     // Relative to the tile's origin, which keeps them exact to the centimetre.
     eacp::Vector<PointXZ> points;
 

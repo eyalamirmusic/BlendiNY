@@ -2,6 +2,7 @@
 
 #include <blendiny/City/CityMeshes.h>
 #include <blendiny/City/CityTrees.h>
+#include <blendiny/City/StreetCovers.h>
 
 #include <eacp/Core/Utils/Logging.h>
 
@@ -44,6 +45,9 @@ CityView::CityView(const blendiny::View::FlyingCamera& start,
     shadowCaster.addSource(furnitureRenderer);
     // First, so that the city reuses the memory it needs only while loading.
     loadBakedLight();
+    loadGroundTextures();
+    loadWallScans();
+    loadStreetCovers();
     loadCity();
     setContinuous(true);
 }
@@ -53,6 +57,8 @@ void CityView::loadCity()
     LOG("Building the city...");
     auto uploadMilliseconds = 0.0;
     auto trees = Vector<Vector<blendiny::Shapes::TreeInstance>> {};
+    auto laneGuides = Vector<blendiny::City::LaneGuide> {};
+    auto covers = Vector<blendiny::Render::CutCell> {};
 
     auto upload = [&](blendiny::City::BuiltTile tile)
     {
@@ -65,6 +71,12 @@ void CityView::loadCity()
         screenRenderer.add(tile.meshes.screens);
         trees.add(std::move(tile.meshes.trees));
 
+        for (auto& guide: tile.laneGuides)
+            laneGuides.add(guide);
+
+        for (auto cover: tile.covers)
+            covers.add(cover);
+
         renderer.add(tile.sportsGrounds.surfaces);
         paintRenderer.add(tile.sportsGrounds.lines);
         rodRenderer.add(tile.sportsGrounds.rods);
@@ -74,6 +86,8 @@ void CityView::loadCity()
     auto stopwatch = Time::Stopwatch {};
     auto city = blendiny::City::CityMeshes::embedded(upload);
     auto buildMilliseconds = stopwatch.elapsedMilliseconds() - uploadMilliseconds;
+
+    loadRoadWear(std::move(laneGuides), std::move(covers));
 
     stopwatch.restart();
     auto treeTiles = Vector<std::span<const std::byte>> {};
@@ -208,6 +222,130 @@ void CityView::loadBakedLight()
             " ms in the background and uploaded it in ",
             stopwatch.elapsedMilliseconds(),
             " ms");
+    };
+
+    backgroundLoading.submit({.work = load, .onMainThread = upload});
+}
+
+void CityView::loadWallScans()
+{
+    using blendiny::Render::WallScanLevels;
+    auto levels = std::make_shared<std::optional<WallScanLevels>>();
+
+    auto load = [levels] { *levels = WallScanLevels::embedded(); };
+
+    auto upload = [this, levels]
+    {
+        wallRenderer.setWallScans(wallScans.emplace(**levels));
+        levels->reset();
+    };
+
+    backgroundLoading.submit({.work = load, .onMainThread = upload});
+}
+
+void CityView::loadStreetCovers()
+{
+    struct Loading
+    {
+        GPU::MipChain plates;
+        Vector<blendiny::Render::CoverMesh> meshes;
+    };
+
+    auto loading = std::make_shared<Loading>();
+
+    auto load = [loading]
+    {
+        loading->plates = blendiny::Render::coverPlateLevels();
+        loading->meshes = blendiny::City::sohoCoverMeshes(
+            blendiny::World::Soho::embedded(), blendiny::World::Terrain::embedded());
+    };
+
+    auto upload = [this, loading]
+    {
+        coverRenderer.setPlates(coverPlates.emplace(loading->plates));
+
+        for (auto& mesh: loading->meshes)
+            coverRenderer.add(mesh);
+    };
+
+    backgroundLoading.submit({.work = load, .onMainThread = upload});
+}
+
+void CityView::loadGroundTextures()
+{
+    using blendiny::Render::GroundTextureLevels;
+
+    struct Loading
+    {
+        std::optional<GroundTextureLevels> levels;
+        double milliseconds = 0.0;
+    };
+
+    auto loading = std::make_shared<Loading>();
+
+    auto load = [loading]
+    {
+        auto stopwatch = Time::Stopwatch {};
+        loading->levels = GroundTextureLevels::embedded();
+        loading->milliseconds = stopwatch.elapsedMilliseconds();
+    };
+
+    auto upload = [this, loading]
+    {
+        auto stopwatch = Time::Stopwatch {};
+        renderer.setGroundTextures(groundTextures.emplace(*loading->levels));
+        loading->levels.reset();
+
+        LOG("Decoded the ground's textures in ",
+            loading->milliseconds,
+            " ms in the background and uploaded them in ",
+            stopwatch.elapsedMilliseconds(),
+            " ms");
+    };
+
+    backgroundLoading.submit({.work = load, .onMainThread = upload});
+}
+
+void CityView::loadRoadWear(Vector<blendiny::City::LaneGuide> guides,
+                            Vector<blendiny::Render::CutCell> covers)
+{
+    struct Loading
+    {
+        Vector<blendiny::City::LaneGuide> guides;
+        Vector<blendiny::Render::CutCell> covers;
+        std::optional<blendiny::Render::RoadWearMap> map;
+        double milliseconds = 0.0;
+    };
+
+    auto loading = std::make_shared<Loading>();
+    loading->guides = std::move(guides);
+    loading->covers = std::move(covers);
+
+    auto load = [loading]
+    {
+        auto stopwatch = Time::Stopwatch {};
+        loading->map = blendiny::City::roadWearMapOf(
+            loading->guides, blendiny::World::PavementSurvey::embedded());
+
+        for (auto cover: loading->covers)
+            loading->map->addCover(cover);
+
+        loading->milliseconds = stopwatch.elapsedMilliseconds();
+    };
+
+    auto upload = [this, loading]
+    {
+        constexpr auto bytesPerMegabyte = 1e6;
+        renderer.setRoadWear(roadWear.emplace(*loading->map));
+
+        LOG("Mapped the roads' wear and ",
+            loading->covers.size(),
+            " iron covers, ",
+            loading->map->gpuBytes() / bytesPerMegabyte,
+            " MB, in ",
+            loading->milliseconds,
+            " ms in the background");
+        loading->map.reset();
     };
 
     backgroundLoading.submit({.work = load, .onMainThread = upload});
@@ -370,6 +508,7 @@ void CityView::drawShadows(GPU::Frame& frame,
         light.towardsSun);
 
     renderer.setShadow(shadowCaster);
+    coverRenderer.setShadow(shadowCaster);
     wallRenderer.setShadow(shadowCaster);
     waterRenderer.setShadow(shadowCaster);
     paintRenderer.setShadow(shadowCaster);
@@ -386,6 +525,7 @@ std::string CityView::describeLastFrame() const
 {
     constexpr auto bytesPerMegabyte = 1.0e6;
     auto& drawn = renderer.lastDrawn();
+    auto& drawnCovers = coverRenderer.lastDrawn();
     auto& drawnWalls = wallRenderer.lastDrawn();
     auto& drawnPaint = paintRenderer.lastDrawn();
     auto& drawnTrees = treeRenderer.lastDrawn();
@@ -403,7 +543,8 @@ std::string CityView::describeLastFrame() const
                     + waterRenderer.gpuBytes() + roofDetailRenderer.gpuBytes()
                     + carRenderer.gpuBytes() + signalRenderer.gpuBytes()
                     + furnitureRenderer.gpuBytes() + peopleRenderer.gpuBytes()
-                    + rodRenderer.gpuBytes() + screenRenderer.gpuBytes();
+                    + rodRenderer.gpuBytes() + screenRenderer.gpuBytes()
+                    + coverRenderer.gpuBytes();
     auto shadowTriangles = std::int64_t {};
 
     for (auto cascade = 0; cascade < shadowCaster.cascadeCount(); ++cascade)
@@ -415,7 +556,7 @@ std::string CityView::describeLastFrame() const
         "{} triangles, {} triangles in shadow maps, "
         "{:.1f} MB of buffers, {:.1f} MB of shadow maps",
         drawn.meshes + drawnWalls.meshes + drawnPaint.meshes + drawnWater.meshes
-            + drawnRoofDetails.meshes + drawnScreens.meshes,
+            + drawnRoofDetails.meshes + drawnScreens.meshes + drawnCovers.meshes,
         drawnTrees.nearTrees + drawnTrees.farTrees,
         drawnCars.parkedCars,
         drawnCars.movingCars,
@@ -428,7 +569,7 @@ std::string CityView::describeLastFrame() const
             + drawnRoofDetails.triangles + drawnCars.triangles
             + drawnSignals.triangles + drawnFurniture.triangles
             + drawnPeople.triangles + solidRods.triangles + thinRods.triangles
-            + drawnScreens.triangles,
+            + drawnScreens.triangles + drawnCovers.triangles,
         shadowTriangles,
         (double) gpuBytes / bytesPerMegabyte,
         (double) shadowCaster.gpuBytes() / bytesPerMegabyte);
@@ -448,6 +589,7 @@ void CityView::render(GPU::Frame& frame)
     auto height = cameraHeightAboveGround();
     auto light = blendiny::Render::lightAt(camera.position, height);
     renderer.setLight(light);
+    coverRenderer.setLight(light);
     carRenderer.setLight(light);
     peopleRenderer.setLight(light);
     signalRenderer.setLight(light);
@@ -479,6 +621,7 @@ void CityView::render(GPU::Frame& frame)
         auto pass = scene.beginPass(frame, light.horizon);
         wallRenderer.draw(pass, viewProjection);
         renderer.draw(pass, viewProjection);
+        coverRenderer.draw(pass, viewProjection);
         paintRenderer.draw(pass, viewProjection, camera.position, {size.x, size.y});
         roofDetailRenderer.draw(pass, viewProjection);
         screenRenderer.draw(pass, viewProjection);

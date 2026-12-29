@@ -1,7 +1,9 @@
 #include <blendiny/City/CityMeshes.h>
 #include <blendiny/City/Rods.h>
 #include <blendiny/Landmarks/Landmarks.h>
+#include <blendiny/Render/Cobbles.h>
 #include <blendiny/Render/GroundCover.h>
+#include <blendiny/Render/SohoStone.h>
 #include <blendiny/Shapes/BuildingMesh.h>
 #include <blendiny/Shapes/GroundMesh.h>
 #include <blendiny/Shapes/KerbStrips.h>
@@ -14,6 +16,7 @@
 #include <NanoTest/NanoTest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 
@@ -245,6 +248,7 @@ auto tCovers = test("CityMeshes/groundTellsTheShaderWhatCoversIt") = []
     auto mesh = build(tile).groundAndRoofs;
 
     check(countWithCover(mesh, GroundCover::Flags) > 0);
+    check(countWithCover(mesh, GroundCover::SohoStone) == 0);
     check(countWithCover(mesh, GroundCover::Curb) > 0);
     check(countWithCover(mesh, GroundCover::None) == 4);
     check(countWithCover(mesh, GroundCover::KerbTopAlongZ) > 0);
@@ -253,6 +257,200 @@ auto tCovers = test("CityMeshes/groundTellsTheShaderWhatCoversIt") = []
     auto numAtKerb = countWithCover(mesh, GroundCover::GutterAtKerb);
     check(numAtKerb > 0);
     check(countWithCover(mesh, GroundCover::GutterAtFarSide) == numAtKerb);
+};
+
+auto tSohoStone = test("CityMeshes/SohoSidewalksAreStone") = []
+{
+    using Render::GroundCover;
+
+    for (auto& ground: Shapes::sohoGround(World::Soho::embedded()))
+    {
+        auto tile = City::CityTile {};
+        tile.archived.key = ground.key;
+        tile.sohoGround = ground.ground;
+        auto mesh = build(tile).groundAndRoofs;
+
+        check(countWithCover(mesh, GroundCover::SohoStone) > 0);
+        check(countWithCover(mesh, GroundCover::Flags) == 0);
+        check(countWithCover(mesh, GroundCover::Curb) > 0);
+    }
+};
+
+auto tSohoSlabs = test("CityMeshes/SohoSlabsHaveTheTintsOfTheirLots") = []
+{
+    using Render::GroundCover;
+    using Shapes::SlabStone;
+
+    constexpr auto level = 6.4f;
+    auto slabAt = [](SlabStone stone, int tint)
+    { return Shapes::SohoSlab {{1.f, 2.f}, {3.f, 5.f}, stone, tint}; };
+
+    auto tile = City::CityTile {};
+    tile.sohoSlabs = {slabAt(SlabStone::Granite, 3),
+                      slabAt(SlabStone::Bluestone, 0),
+                      slabAt(SlabStone::Cement, 1),
+                      slabAt(SlabStone::Kerb, 2)};
+
+    auto mesh = build(tile).groundAndRoofs;
+    check(mesh.vertices.size() == 16);
+    check(mesh.indices.size() == 24);
+    check(countWithCover(mesh, GroundCover::SohoGranite) == 4);
+    check(countWithCover(mesh, GroundCover::SohoBluestone) == 4);
+    check(countWithCover(mesh, GroundCover::SohoCement) == 4);
+    check(countWithCover(mesh, GroundCover::SohoKerbStone) == 4);
+    check(countWithColour(mesh, Color::fromRGB(0xe3dacf)) == 4);
+    check(countWithColour(mesh, Color::fromRGB(0xb8bbc3)) == 4);
+    check(countWithColour(mesh, Color::fromRGB(0xf9f8f5)) == 4);
+    check(countWithColour(mesh, Color::fromRGB(0xcccac0)) == 4);
+    check(countTrianglesFacingAwayFromTheirNormals(mesh) == 0);
+    check(mesh.bounds == extentsOf(mesh));
+
+    auto terrain = World::Terrain::embedded();
+    auto height = terrain.heightAt({2.f, 3.5f})
+                  + Shapes::groundLevelOf((int) World::Surface::Flags);
+
+    check(std::abs(height - level) < 0.5f);
+
+    for (auto& vertex: mesh.vertices)
+        check(std::abs(vertex.position.y - height) < 0.001f);
+};
+
+auto tSohoKerbFaces = test("CityMeshes/SohoKerbFacesBelongToTheStoneAbove") = []
+{
+    using Render::GroundCover;
+    using Shapes::SlabStone;
+    using Shapes::SohoSlab;
+
+    const auto facings = std::array {World::PointXZ {-1.f, 0.f},
+                                     World::PointXZ {1.f, 0.f},
+                                     World::PointXZ {0.f, -1.f},
+                                     World::PointXZ {0.f, 1.f}};
+
+    for (auto& facing: facings)
+    {
+        auto tile = City::CityTile {};
+        tile.sohoSlabs.add(
+            SohoSlab {{1.f, 2.f}, {3.f, 5.f}, SlabStone::Kerb, 1, facing});
+
+        auto mesh = build(tile).groundAndRoofs;
+        check(mesh.vertices.size() == 8);
+        check(countWithCover(mesh, GroundCover::SohoKerbStone) == 4);
+        check(countWithCover(mesh, GroundCover::SohoKerbFace) == 4);
+        check(countWithColour(mesh, Color::fromRGB(0xa9adae)) == 8);
+        check(countTrianglesFacingAwayFromTheirNormals(mesh) == 0);
+        check(mesh.bounds == extentsOf(mesh));
+
+        auto height = mesh.bounds.maximum.y - mesh.bounds.minimum.y;
+        check(std::abs(height - 0.245f) < 0.0001f);
+
+        for (auto& vertex: mesh.vertices)
+        {
+            if (vertex.colour.values[3] != (int) GroundCover::SohoKerbFace)
+                continue;
+
+            auto fromMiddleX = vertex.position.x - 2.f;
+            auto fromMiddleZ = vertex.position.z - 3.5f;
+            check(facing.x == 0.f || fromMiddleX == facing.x);
+            check(facing.z == 0.f || fromMiddleZ == facing.z * 1.5f);
+        }
+    }
+};
+
+auto tSohoTints = test("CityMeshes/everySlabHasATintOfItsStone") = []
+{
+    using Render::GroundCover;
+    using Shapes::numTintsOf;
+    using Shapes::SlabStone;
+
+    auto numTints = [](GroundCover stone)
+    { return (int) Render::sohoTintsOf(stone).size(); };
+
+    check(numTints(GroundCover::SohoGranite) == numTintsOf(SlabStone::Granite));
+    check(numTints(GroundCover::SohoBluestone) == numTintsOf(SlabStone::Bluestone));
+    check(numTints(GroundCover::SohoCement) == numTintsOf(SlabStone::Cement));
+    check(numTints(GroundCover::SohoKerbStone) == numTintsOf(SlabStone::Kerb));
+};
+
+auto tSohoKerbs = test("CityMeshes/SohoStoneKnowsWhereTheKerbsAre") = []
+{
+    auto soho = World::Soho::embedded();
+    auto areTheRoadsOf = [](const auto& roads,
+                            const eacp::Vector<World::SohoStreet>& streets,
+                            float pavementWidth)
+    {
+        return std::ranges::equal(
+            roads,
+            streets,
+            [&](const Render::SohoRoad& road, const World::SohoStreet& street)
+            {
+                auto halfRoad = street.halfWidth - pavementWidth;
+                return road.centre == street.centre
+                       && std::abs(road.halfWidth - halfRoad) < 0.001f;
+            });
+    };
+
+    check(areTheRoadsOf(Render::sohoNorthSouthRoads,
+                        soho.northSouthStreets,
+                        World::Soho::northSouthPavementWidth));
+    check(areTheRoadsOf(Render::sohoEastWestRoads,
+                        soho.eastWestStreets,
+                        World::Soho::eastWestPavementWidth));
+};
+
+auto tSohoCobbles = test("CityMeshes/GreeneStreetIsCobbledAndSpringStreetIsNot") = []
+{
+    using Render::GroundCover;
+
+    auto soho = World::Soho::embedded();
+    auto& cobbledStreets = soho.northSouthStreets;
+    auto numCobbled = 0;
+
+    for (auto& ground: Shapes::sohoGround(soho))
+    {
+        auto tile = City::CityTile {};
+        tile.archived.key = ground.key;
+        tile.sohoGround = ground.ground;
+        auto mesh = build(tile).groundAndRoofs;
+
+        for (auto& vertex: mesh.vertices)
+        {
+            auto code = vertex.colour.values[3];
+            auto isBetweenCrossings = [&]
+            {
+                return std::ranges::none_of(
+                    soho.eastWestStreets,
+                    [&](const World::SohoStreet& street)
+                    {
+                        auto halfRoad =
+                            street.halfWidth - World::Soho::eastWestPavementWidth;
+                        return std::abs(vertex.position.z - street.centre)
+                               < halfRoad - 0.01f;
+                    });
+            };
+
+            if (code == (std::uint8_t) GroundCover::Cobbles)
+            {
+                ++numCobbled;
+                auto street =
+                    std::round(vertex.position.x / Render::cobbledRoadSpacing);
+                auto fromCentre = std::abs(vertex.position.x
+                                           - street * Render::cobbledRoadSpacing);
+
+                check(std::abs(street) <= 1.f);
+                check(cobbledStreets[(int) street + 2].isCobbled);
+                check(fromCentre < Render::cobbledRoadHalfWidth + 0.02f);
+                check(isBetweenCrossings());
+            }
+        }
+
+        if (ground.key == World::TileKey {0, -1})
+        {
+            check(countWithCover(mesh, GroundCover::Cobbles) > 0);
+            check(countWithCover(mesh, GroundCover::Asphalt) > 0);
+        }
+    }
+
+    check(numCobbled > 0);
 };
 
 auto tRoofColours = test("CityMeshes/roofColourIsTheSurveyedOne") = []
@@ -691,7 +889,8 @@ auto tCity = test("CityMeshes/theWholeCityAssembles") = []
 
     for (auto index = 0; index < city.tiles.size(); ++index)
     {
-        auto& [key, tile, roadPaint, sportsGrounds] = city.tiles[index];
+        auto& [key, tile, roadPaint, sportsGrounds, laneGuides, covers] =
+            city.tiles[index];
         auto& [mesh, walls, trees, details, ponds, screens] = tile;
         auto origin = key.origin();
         meshes[key] = &tile;

@@ -124,12 +124,12 @@ void StreetObjectRenderer::draw(eacp::GPU::RenderPass& pass,
                                 const Mat4& viewProjection)
 {
     drawn = {};
+    pass.setPipeline(shader.pipeline());
 
     if (!bindBuffers(pass))
         return;
 
     shader.viewProjection = viewProjection;
-    pass.setPipeline(shader.pipeline());
     pass.setUniforms(shader);
     shader.bindTextures(pass);
 
@@ -148,11 +148,12 @@ void StreetObjectRenderer::prepareToCast(
 
 void StreetObjectRenderer::cast(ShadowCascadePass& cascade)
 {
+    cascade.pass.setPipeline(caster.pipeline());
+
     if (!bindBuffers(cascade.pass))
         return;
 
     caster.lightViewProjection = cascade.lightViewProjection;
-    cascade.pass.setPipeline(caster.pipeline());
     cascade.pass.setUniforms(caster);
 
     auto counts = StreetObjectDrawCounts {};

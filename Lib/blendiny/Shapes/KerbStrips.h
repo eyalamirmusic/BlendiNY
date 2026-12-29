@@ -38,9 +38,10 @@ struct KerbStrips
     eacp::Vector<std::uint32_t> indices;
 };
 
-// The granite along every sidewalk's edge with the asphalt, and the gutter beside it.
-// They lie exactly on the tile's `ground`, so they need a lift in depth. Triangles
-// face up.
+// The granite along every sidewalk's edge with the road, but not SoHo's, whose
+// sohoSlabs() include kerb stones. Beside it the gutter, which cobbled roads do without.
+// They lie exactly on the tile's `ground`, so they need a lift in depth. Triangles face
+// up.
 KerbStrips kerbStripsOf(const GroundMesh& ground,
                         const World::Tile& tile,
                         const World::Terrain& terrain);

@@ -212,7 +212,7 @@ struct ShadowedView final : eacp::GPU::GPUView
 {
     explicit ShadowedView(int samples)
         : meshes(samples)
-        , walls(samples)
+        , walls(samples, WallColours::plain)
         , paint(samples)
         , scene(samples)
     {

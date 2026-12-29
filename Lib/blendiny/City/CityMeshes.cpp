@@ -11,6 +11,7 @@
 #include <blendiny/Landmarks/Landmarks.h>
 #include <blendiny/Landmarks/SolidShapes.h>
 #include <blendiny/Render/GroundCover.h>
+#include <blendiny/Render/SohoStone.h>
 #include <blendiny/Shapes/GroundMesh.h>
 #include <blendiny/Shapes/KerbStrips.h>
 #include <blendiny/Shapes/RoofDetails.h>
@@ -54,6 +55,8 @@ constexpr auto groundColours = std::array {0x575655u,
                                            0xbea883u,
                                            0x665d59u,
                                            0x737170u};
+
+constexpr auto cobbleColour = 0x696560u;
 
 constexpr auto unsurveyedRoofColours = std::array {0x686762u,
                                                    0x898988u,
@@ -370,6 +373,91 @@ Color kerbStripColourOf(const Shapes::KerbStripVertex& vertex)
     return Render::covered(groundColourOf(World::Surface::Flags), cover);
 }
 
+Render::GroundCover coverOf(Shapes::SlabStone stone)
+{
+    using Render::GroundCover;
+    using Shapes::SlabStone;
+
+    switch (stone)
+    {
+        case SlabStone::Granite:
+            return GroundCover::SohoGranite;
+        case SlabStone::Bluestone:
+            return GroundCover::SohoBluestone;
+        case SlabStone::Cement:
+            return GroundCover::SohoCement;
+        case SlabStone::Kerb:
+            break;
+    }
+
+    return GroundCover::SohoKerbStone;
+}
+
+void appendKerbFaces(Mesh& mesh, const Shapes::SohoSlab& slab, float height)
+{
+    auto [west, north] = slab.northWest;
+    auto [east, south] = slab.southEast;
+
+    auto addFace = [&](const Vec3& topLeft, const Vec3& topRight)
+    {
+        Render::addSohoKerbFace(mesh,
+                                {.topLeft = topLeft,
+                                 .topRight = topRight,
+                                 .height = Shapes::kerbDrop,
+                                 .stone = coverOf(slab.stone),
+                                 .tint = slab.tint});
+    };
+
+    if (slab.towardsRoad.x > 0.f)
+        addFace({east, height, south}, {east, height, north});
+
+    if (slab.towardsRoad.x < 0.f)
+        addFace({west, height, north}, {west, height, south});
+
+    if (slab.towardsRoad.z > 0.f)
+        addFace({west, height, south}, {east, height, south});
+
+    if (slab.towardsRoad.z < 0.f)
+        addFace({east, height, north}, {west, height, north});
+}
+
+int numKerbFacesOf(const eacp::Vector<Shapes::SohoSlab>& slabs)
+{
+    auto count = 0;
+
+    for (auto& slab: slabs)
+        count += (slab.towardsRoad.x != 0.f) + (slab.towardsRoad.z != 0.f);
+
+    return count;
+}
+
+void append(Mesh& mesh,
+            const eacp::Vector<Shapes::SohoSlab>& slabs,
+            const World::Terrain& terrain)
+{
+    auto level = Shapes::groundLevelOf((int) World::Surface::Flags);
+
+    for (auto& slab: slabs)
+    {
+        auto height = terrain.heightAt(slab.middle()) + level;
+        Render::addSohoSlab(
+            mesh,
+            {.northWest = {slab.northWest.x, height, slab.northWest.z},
+             .southEast = {slab.southEast.x, height, slab.southEast.z},
+             .stone = coverOf(slab.stone),
+             .tint = slab.tint});
+        appendKerbFaces(mesh, slab, height);
+    }
+}
+
+World::TileKey tileAt(World::PointXZ point)
+{
+    auto tileIndexAt = [](float position)
+    { return (int) std::floor(position / World::TileKey::sizeInMetres); };
+
+    return {tileIndexAt(point.x), tileIndexAt(point.z)};
+}
+
 World::TileKey tileAroundMiddleOf(const World::Ring& outline)
 {
     auto bounds = Bounds {};
@@ -377,11 +465,8 @@ World::TileKey tileAroundMiddleOf(const World::Ring& outline)
     for (auto [x, z]: outline)
         bounds.include(Vec3 {x, 0.f, z});
 
-    auto tileIndexAt = [](float position)
-    { return (int) std::floor(position / World::TileKey::sizeInMetres); };
-
     auto middle = bounds.centre();
-    return {tileIndexAt(middle.x), tileIndexAt(middle.z)};
+    return tileAt({middle.x, middle.z});
 }
 
 using CityTiles = std::map<World::TileKey, CityTile>;
@@ -398,6 +483,9 @@ CityTiles tilesWithSoho(const World::TileArchive& archive,
 
     for (auto& ground: Shapes::sohoGround(soho))
         tiles.at(ground.key).sohoGround = ground.ground;
+
+    for (auto& slab: Shapes::sohoSlabs(soho))
+        tiles.at(tileAt(slab.middle())).sohoSlabs.add(slab);
 
     for (auto& building: Shapes::sohoBuildings(soho, plan))
         tiles.at(tileAroundMiddleOf(building.outline))
@@ -477,7 +565,7 @@ void buildTiles(const World::CityPlan& plan, const TakeTile& takeTile)
     for (auto& [key, tile]: tilesWithSoho(archive, plan))
     {
         tiles.add(tile);
-        built.add({key, {}, {}, {}});
+        built.add({key, {}, {}, {}, {}, {}});
     }
 
     const auto sohoMarkings = World::SohoMarkings {World::Soho::embedded()};
@@ -486,6 +574,7 @@ void buildTiles(const World::CityPlan& plan, const TakeTile& takeTile)
     {
         auto& tile = tiles[index];
         tile.archived = archive.load(built[index].key);
+        built[index].laneGuides = laneGuidesOf(tile.archived);
         sohoMarkings.addTo(tile.archived);
         moveSohoGroundIntoArchived(tile);
     };
@@ -505,12 +594,15 @@ void buildTiles(const World::CityPlan& plan, const TakeTile& takeTile)
     for (auto& tile: tiles)
         tilesByKey[tile.archived.key] = &tile.archived;
 
+    const auto cellCovers = Render::CellCovers {};
+
     auto paintOne = [&](int index)
     {
         auto& tile = tiles[index].archived;
         built[index].roadPaint = roadPaintOf(Shapes::roadMarkingMeshOf(
             tile, terrain, neighboursOf(tile.key, tilesByKey)));
         built[index].sportsGrounds = sportsGroundsOf(tile, terrain);
+        built[index].covers = cityCoversOf(tile, cellCovers);
     };
 
     forEachOnThreadPool(built.size(), paintOne);
@@ -635,16 +727,31 @@ TileMeshes meshesOf(CityTile tile,
     auto [dryGround, ponds] = separatePonds(std::move(ground));
     auto mesh = Mesh {};
 
+    auto numSlabSides = tile.sohoSlabs.size() + numKerbFacesOf(tile.sohoSlabs);
+
     mesh.vertices.reserve(dryGround.vertices.size() + shapes.roofVertices.size()
-                          + strips.vertices.size() + solids.vertices.size());
+                          + strips.vertices.size() + solids.vertices.size()
+                          + numSlabSides * 4);
     mesh.indices.reserve(dryGround.indices.size() + shapes.roofIndices.size()
-                         + strips.indices.size() + solids.indices.size());
+                         + strips.indices.size() + solids.indices.size()
+                         + numSlabSides * 6);
+
+    // Before the ground they hide, which is then never shaded.
+    append(mesh, tile.sohoSlabs, terrain);
 
     append(mesh,
            dryGround.vertices,
            dryGround.indices,
            [](const Shapes::GroundVertex& vertex)
            {
+               if (vertex.isCobbled)
+                   return Render::covered(Color::fromRGB(cobbleColour),
+                                          Render::GroundCover::Cobbles);
+
+               if (vertex.isSohoStone)
+                   return Render::covered(Color::fromRGB(Render::sohoStoneTint),
+                                          Render::GroundCover::SohoStone);
+
                return Render::covered(
                    groundColourOf(World::surfaceFromCode(vertex.surface)),
                    (Render::GroundCover) vertex.surface);

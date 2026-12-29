@@ -7,15 +7,18 @@
 #include "LightUniforms.h"
 #include "ShadowUniforms.h"
 #include "Trim.h"
+#include "WallMaterial.h"
 #include "WallMesh.h"
 #include "WindowStrips.h"
 
 namespace blendiny::Render
 {
-// All but `building` are debug views.
+// `plain` is the building without bricks, joints and stains. It and the rest are
+// debug views.
 enum class WallColours : std::uint8_t
 {
     building,
+    plain,
     type,
     frontage,
     windows,
@@ -105,6 +108,7 @@ struct WallShader final : EACPModels::Blocks::ComposedProgram
 
     LightUniforms light;
     ShadowUniforms shadow;
+    WallMaterial material;
 
     // Read by the vertex stage only.
     eacp::GPU::Uniform<eacp::GPU::StructInputBuffer<WallFields>> walls;
@@ -130,6 +134,16 @@ private:
         eacp::GPU::Float heightAboveSea;
 
         SunOnWall sun;
+        CoursedPlace onCourses;
+    };
+
+    // Linear albedo.
+    struct Paints
+    {
+        eacp::GPU::Float3 masonry;
+        eacp::GPU::Float3 trim;
+        eacp::GPU::Float3 sash;
+        eacp::GPU::Float3 foundation;
     };
 
     struct Facade
@@ -172,11 +186,19 @@ private:
     eacp::GPU::Float3 frontageColour(const WallFields& wall);
 
     // Linear albedo.
+    Paints paintsOf(const WallFields& wall,
+                    const BuildingFields& building,
+                    const FacadePlace& place,
+                    const CoursedPlace& onCourses);
+    WallBackings cleanBackings(const BuildingFields& building);
     eacp::GPU::Float3 masonryColour(const WallFields& wall,
-                                    const BuildingFields& building);
+                                    const BuildingFields& building,
+                                    const WallBackings& backings);
 
     eacp::GPU::Float3 constantColour(const Color& srgb);
     eacp::GPU::Float3 constantAlbedo(const Vec3& linear);
+
+    bool showsMaterial() const { return colours == WallColours::building; }
 
     WallColours colours;
 };

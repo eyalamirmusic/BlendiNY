@@ -83,6 +83,32 @@ auto tPlaces = test("KerbStrips/graniteIsInsideTheKerbAndGutterOutside") = []
     check(countOf(strips, KerbStrip::TopAlongZ) > 0);
 };
 
+auto tCobbles = test("KerbStrips/cobblesHaveGraniteButNoGutter") = []
+{
+    auto tile = tileBeside(asphalt);
+    tile.ground[1].isCobbled = true;
+    auto strips = stripsOf(tile, World::Terrain::embedded());
+
+    check(countOf(strips, KerbStrip::TopAlongX) > 0);
+    check(countOf(strips, KerbStrip::TopAlongZ) > 0);
+    check(countOf(strips, KerbStrip::Gutter) > 0);
+
+    for (auto& vertex: strips.vertices)
+        if (vertex.strip == KerbStrip::Gutter)
+            check(vertex.z >= 100.f);
+};
+
+auto tSoho = test("KerbStrips/SohosSidewalksHaveOnlyTheGutter") = []
+{
+    auto tile = tileBeside(asphalt);
+    tile.ground[0].isSohoStone = true;
+    auto strips = stripsOf(tile, World::Terrain::embedded());
+
+    check(countOf(strips, KerbStrip::TopAlongX) == 0);
+    check(countOf(strips, KerbStrip::TopAlongZ) == 0);
+    check(countOf(strips, KerbStrip::Gutter) > 0);
+};
+
 auto tMitre = test("KerbStrips/stripsMeetAtACorner") = []
 {
     auto strips = stripsOf(tileBeside(asphalt), World::Terrain::embedded());

@@ -179,7 +179,7 @@ struct HorizonView final : eacp::GPU::GPUView
     HorizonView(int samples, Surface surfaceToShow)
         : surface(surfaceToShow)
         , ground(samples)
-        , walls(samples)
+        , walls(samples, WallColours::plain)
         , trees(samples, std::array {darkBoxForm()})
         , roofDetails(samples)
         , roadPaint(samples)

@@ -8,6 +8,8 @@ target_link_libraries(blendiny-render PUBLIC
         eacp-gpu
         eacp-models-blocks)
 
+target_link_libraries(blendiny-render PRIVATE webpdecoder)
+
 target_sources(blendiny-render PRIVATE
         BakedLight.cpp
         BouncedLight.cpp
@@ -18,11 +20,18 @@ target_sources(blendiny-render PRIVATE
         CarShader.cpp
         CarShapes.cpp
         CarSurfaces.cpp
+        CityCastings.cpp
+        Cobbles.cpp
         ColourResponse.cpp
         ContactPass.cpp
         ContactShade.cpp
         ContactShader.cpp
         Cornice.cpp
+        CoverMesh.cpp
+        CoverPlates.cpp
+        CoverRenderer.cpp
+        CoverShader.cpp
+        CutCells.cpp
         DepthLift.cpp
         Facade.cpp
         FacadeFilter.cpp
@@ -30,8 +39,11 @@ target_sources(blendiny-render PRIVATE
         Glass.cpp
         GroundCover.cpp
         GroundNoise.cpp
+        GroundNoiseTaps.cpp
         GroundPatterns.cpp
+        GroundScans.cpp
         GroundStorey.cpp
+        GroundTextures.cpp
         LensCurves.cpp
         LensShader.cpp
         Light.cpp
@@ -49,14 +61,20 @@ target_sources(blendiny-render PRIVATE
         PersonInstance.cpp
         PersonPieces.cpp
         PersonShader.cpp
+        PlateCanvas.cpp
+        RoadCovers.cpp
+        RoadCut.cpp
         RoadPaintMesh.cpp
         RoadPaintRenderer.cpp
         RoadPaintShader.cpp
         RoadPaintSymbols.cpp
+        RoadWear.cpp
+        RoadWearMap.cpp
         Rod.cpp
         RodRenderer.cpp
         RodShader.cpp
         RoofDetailRenderer.cpp
+        ScanLevels.cpp
         SceneRadiance.cpp
         SceneSurface.cpp
         SceneTarget.cpp
@@ -67,6 +85,7 @@ target_sources(blendiny-render PRIVATE
         ShadowCaster.cpp
         ShadowUniforms.cpp
         ShapeSurfaces.cpp
+        SidewalkStains.cpp
         SignalInstance.cpp
         SignalRenderer.cpp
         SignalShader.cpp
@@ -74,19 +93,26 @@ target_sources(blendiny-render PRIVATE
         SkyDome.cpp
         SkyExposure.cpp
         SkyUniforms.cpp
+        SlabJoints.cpp
+        SohoStone.cpp
         StreetObjectRenderer.cpp
         StreetObjectShader.cpp
         StreetObjectShapes.cpp
+        StrokeLetters.cpp
         ToneShader.cpp
         TreeRenderer.cpp
         TreeShader.cpp
         Trim.cpp
         TruckBody.cpp
         VertexDecoding.cpp
+        WallField.cpp
+        WallMaterial.cpp
         WallRenderer.cpp
+        WallScans.cpp
         WallShader.cpp
         WaterRenderer.cpp
         WaterShader.cpp
+        WebP.cpp
         Window.cpp
         WindowStrips.cpp)
 

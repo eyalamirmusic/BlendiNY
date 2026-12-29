@@ -140,7 +140,7 @@ Mat4 viewOfScene()
 
 struct WallView final : eacp::GPU::GPUView
 {
-    explicit WallView(int samples, WallColours colours = WallColours::building)
+    explicit WallView(int samples, WallColours colours = WallColours::plain)
         : walls(samples, colours)
         , scene(samples)
     {
@@ -247,7 +247,7 @@ auto tBuildingColour = test("WallRenderer/wallsShowTheColourOfTheirBuilding") =
         {
             checkEveryWallShows(
                 view,
-                WallColours::building,
+                WallColours::plain,
                 [](const WallPlace& place)
                 {
                     const auto colour =

@@ -7,7 +7,8 @@ target_link_libraries(blendiny-credits PUBLIC blendiny-gamedata eacp-core)
 target_sources(blendiny-credits PRIVATE
         Credits.cpp
         NoiseNotice.cpp
-        Notices.cpp)
+        Notices.cpp
+        WebPNotice.cpp)
 
 set_default_target_setting(blendiny-credits)
 eacp_enable_unity_build(blendiny-credits)

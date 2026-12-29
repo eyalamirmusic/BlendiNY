@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Cobbles.h"
 #include "GroundPatterns.h"
 #include "LightUniforms.h"
 #include "Mesh.h"
@@ -23,5 +24,6 @@ struct MeshShader final : EACPModels::Blocks::ComposedProgram
     LightUniforms light;
     ShadowUniforms shadow;
     GroundPatterns ground;
+    Cobbles cobbles;
 };
 } // namespace blendiny::Render

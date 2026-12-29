@@ -6,7 +6,9 @@
 #include "CityTraffic.h"
 #include "CreditsRenderer.h"
 
+#include <blendiny/City/LaneGuides.h>
 #include <blendiny/Render/CarRenderer.h>
+#include <blendiny/Render/CoverRenderer.h>
 #include <blendiny/Render/FadingBakedLight.h>
 #include <blendiny/Render/MeshRenderer.h>
 #include <blendiny/Render/PeopleRenderer.h>
@@ -94,6 +96,11 @@ private:
     void loadCity();
     void loadCollisionWorld();
     void loadBakedLight();
+    void loadGroundTextures();
+    void loadWallScans();
+    void loadStreetCovers();
+    void loadRoadWear(eacp::Vector<blendiny::City::LaneGuide> guides,
+                      eacp::Vector<blendiny::Render::CutCell> covers);
     void showParkedCars(const LoadedCity& city);
     void showTrafficSignals(const LoadedCity& city);
     void loadSound(std::shared_ptr<const LoadedCity> city);
@@ -112,8 +119,14 @@ private:
 
     static constexpr auto samplesPerPixel = 4;
 
+    std::optional<blendiny::Render::GroundTextures> groundTextures;
+    std::optional<blendiny::Render::WallScanTextures> wallScans;
+    std::optional<blendiny::Render::RoadWearTextures> roadWear;
+    std::optional<blendiny::Render::CoverPlateTexture> coverPlates;
+
     // Everything that has no renderer of its own below.
     blendiny::Render::MeshRenderer renderer {samplesPerPixel};
+    blendiny::Render::CoverRenderer coverRenderer {samplesPerPixel};
     blendiny::Render::RoadPaintRenderer paintRenderer {samplesPerPixel};
     blendiny::Render::WallRenderer wallRenderer;
     blendiny::Render::TreeRenderer treeRenderer;

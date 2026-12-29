@@ -1,8 +1,10 @@
 nano_add_executable(CityTests
         SOURCES
+            CityCoversTests.cpp
             CityMeshesTests.cpp
             CityTreesTests.cpp
             FarLandMeshesTests.cpp
+            LaneGuidesTests.cpp
             OpenWaterTests.cpp
             ParkedCarsTests.cpp
             PondsTests.cpp
@@ -12,6 +14,7 @@ nano_add_executable(CityTests
             SolidPostsTests.cpp
             SportsGroundsTests.cpp
             StonePiersTests.cpp
+            StreetCoversTests.cpp
             StreetFurnitureTests.cpp
             TrafficSignalsTests.cpp
         TARGETS blendiny-city blendiny-view)

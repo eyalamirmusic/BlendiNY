@@ -9,6 +9,7 @@ nano_add_executable(WorldTests
             FurnitureTests.cpp
             GzipTests.cpp
             JsonFieldsTests.cpp
+            PavementSurveyTests.cpp
             RoadMarkingTests.cpp
             RoofColoursTests.cpp
             SidewalkSectionTests.cpp

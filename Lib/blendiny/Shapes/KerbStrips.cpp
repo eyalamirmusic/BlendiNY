@@ -1,9 +1,9 @@
 #include "KerbStrips.h"
 
+#include "RoadwayMap.h"
+
 #include <blendiny/World/Surface.h>
 
-#include <algorithm>
-#include <array>
 #include <bit>
 #include <cmath>
 #include <map>
@@ -54,89 +54,6 @@ bool runsAlongGridX(PointXZ along)
            > std::abs(along.x * sine + along.z * cosine);
 }
 
-// The asphalt of one tile, relative to its origin.
-class AsphaltMap
-{
-public:
-    explicit AsphaltMap(const World::Tile& tile)
-    {
-        cells.resize(cellsPerSide * cellsPerSide);
-
-        for (auto& layer: tile.ground)
-            if (layer.surface == roadway)
-                add(layer);
-    }
-
-    bool contains(PointXZ point) const
-    {
-        auto holdsPoint = [&](int triangle)
-        { return isInside(triangles[triangle], point); };
-
-        return std::ranges::any_of(
-            cells[cellIndexOf(point.z) * cellsPerSide + cellIndexOf(point.x)],
-            holdsPoint);
-    }
-
-private:
-    using Triangle = std::array<PointXZ, 3>;
-
-    static constexpr auto cellsPerSide = 20;
-    static constexpr auto cellSize =
-        (float) World::TileKey::sizeInMetres / cellsPerSide;
-
-    // The outer cells also hold what lies beyond the tile.
-    static int cellIndexOf(float position)
-    {
-        auto index = (int) std::floor(position / cellSize);
-        return std::clamp(index, 0, cellsPerSide - 1);
-    }
-
-    static bool isInside(const Triangle& corners, PointXZ point)
-    {
-        auto isBesideSide = [&](std::size_t side)
-        {
-            auto& from = corners[side];
-            return turnBetween(corners[(side + 1) % 3] - from, point - from) >= 0.f;
-        };
-
-        return isBesideSide(0) && isBesideSide(1) && isBesideSide(2);
-    }
-
-    void add(const World::GroundLayer& layer)
-    {
-        for (auto first = 0; first + 2 < layer.triangleIndices.size(); first += 3)
-        {
-            auto cornerAt = [&](int corner)
-            { return layer.points[(int) layer.triangleIndices[first + corner]]; };
-
-            auto triangle = Triangle {cornerAt(0), cornerAt(1), cornerAt(2)};
-
-            if (!turnsUpwards(triangle[0], triangle[1], triangle[2]))
-                std::swap(triangle[1], triangle[2]);
-
-            add(triangle);
-        }
-    }
-
-    void add(const Triangle& triangle)
-    {
-        auto [left, right] =
-            std::minmax({triangle[0].x, triangle[1].x, triangle[2].x});
-        auto [top, bottom] =
-            std::minmax({triangle[0].z, triangle[1].z, triangle[2].z});
-
-        for (auto row = cellIndexOf(top); row <= cellIndexOf(bottom); ++row)
-            for (auto column = cellIndexOf(left); column <= cellIndexOf(right);
-                 ++column)
-                cells[row * cellsPerSide + column].add(triangles.size());
-
-        triangles.add(triangle);
-    }
-
-    eacp::Vector<Triangle> triangles;
-    eacp::Vector<eacp::Vector<int>> cells;
-};
-
 class KerbStripBuilder
 {
 public:
@@ -145,7 +62,8 @@ public:
                      const World::Terrain& terrainToUse)
         : ground(groundToUse)
         , terrain(terrainToUse)
-        , asphalt(tile)
+        , asphalt(tile, false)
+        , cobbles(tile, true)
         , origin(tile.key.origin())
     {
         for (auto& kerb: ground.kerbs)
@@ -154,11 +72,13 @@ public:
 
         for (auto& edge: edges)
         {
-            if (!hasAsphaltBeside(edge))
-                continue;
+            auto isBesideAsphalt = isBeside(asphalt, edge);
 
-            addStrip(edge, topStripOf(edge), -kerbTopWidth, sidewalk);
-            addStrip(edge, KerbStrip::Gutter, gutterWidth, roadway);
+            if (!edge.isSohoStone && (isBesideAsphalt || isBeside(cobbles, edge)))
+                addStrip(edge, topStripOf(edge), -kerbTopWidth, sidewalk);
+
+            if (isBesideAsphalt)
+                addStrip(edge, KerbStrip::Gutter, gutterWidth, roadway);
         }
     }
 
@@ -172,6 +92,7 @@ private:
         PointXZ from;
         PointXZ to;
         PointXZ outward;
+        bool isSohoStone = false;
     };
 
     struct Meeting
@@ -215,7 +136,7 @@ private:
             return;
 
         auto outward = PointXZ {along.z / length, -along.x / length};
-        edges.add({from, to, outward});
+        edges.add({from, to, outward, kerb.isSohoStone});
         meetings[keyOf(from)].outwardAfter = outward;
         meetings[keyOf(to)].outwardBefore = outward;
     }
@@ -238,16 +159,16 @@ private:
         return (*before + *after) * (1.f / (1.f + cosine));
     }
 
-    bool hasAsphaltBeside(const Edge& edge) const
+    bool isBeside(const RoadwayMap& roads, const Edge& edge) const
     {
         constexpr auto probeDistance = 0.2f;
         auto start = edge.from - origin + edge.outward * probeDistance;
         auto along = edge.to - edge.from;
 
-        auto isAsphaltAt = [&](float share)
-        { return asphalt.contains(start + along * share); };
+        auto isRoadAt = [&](float share)
+        { return roads.contains(start + along * share); };
 
-        return isAsphaltAt(0.1f) && isAsphaltAt(0.5f) && isAsphaltAt(0.9f);
+        return isRoadAt(0.1f) && isRoadAt(0.5f) && isRoadAt(0.9f);
     }
 
     void addStrip(const Edge& edge, KerbStrip strip, float reach, int surface)
@@ -327,7 +248,8 @@ private:
 
     const GroundMesh& ground;
     const World::Terrain& terrain;
-    AsphaltMap asphalt;
+    RoadwayMap asphalt;
+    RoadwayMap cobbles;
     PointXZ origin;
     eacp::Vector<Edge> edges;
     std::map<PointKey, Meeting> meetings;

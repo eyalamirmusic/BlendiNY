@@ -19,6 +19,7 @@ target_sources(blendiny-world PRIVATE
         FurnitureReader.cpp
         Gzip.cpp
         JsonFields.cpp
+        PavementSurvey.cpp
         RoadMarkingReader.cpp
         RoofColours.cpp
         SidewalkSectionReader.cpp

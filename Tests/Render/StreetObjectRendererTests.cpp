@@ -2,6 +2,7 @@
 
 #include <blendiny/Render/StreetObjectRenderer.h>
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -164,6 +165,35 @@ auto tObjectYaw = test("StreetObjectRenderer/aLampsArmPointsAlongItsYaw") =
             }
         });
 
+auto tObjectFeet = test("StreetObjectRenderer/everyObjectStandsAtItsOwnFoot") =
+    withStreetObjectView(
+        [](StreetObjectView& view)
+        {
+            constexpr auto visible = 10.f;
+            constexpr auto pixelsPerMetre = viewSize / visible;
+            constexpr auto places = std::array {-3.f, 0.f, 3.f};
+            auto hydrants = Objects {};
+
+            for (auto x: places)
+                hydrants.add(
+                    {.shape = StreetObjectShape::Hydrant, .foot = {x, 0.f, 0.f}});
+
+            view.setTiles({hydrants});
+            const auto image = view.imageOf({}, {0.f, 30.f, 0.f}, visible, north);
+
+            const auto isDrawnAt = [&](float x)
+            {
+                return isObjectDrawnAt(
+                    image, viewMiddle + (int) (x * pixelsPerMetre), viewMiddle);
+            };
+
+            for (auto x: places)
+            {
+                check(isDrawnAt(x));
+                check(!isDrawnAt(x + 1.5f));
+            }
+        });
+
 auto tObjectSlope = test("StreetObjectRenderer/aBenchFollowsTheSlope") =
     withStreetObjectView(
         [](StreetObjectView& view)
@@ -289,16 +319,23 @@ auto tObjectShadow = test("StreetObjectRenderer/aBinCastsAShadow") =
             const auto place =
                 Vec3 {-towardsSun.x, 0.f, -towardsSun.z} * (height / towardsSun.y);
 
-            const auto brightness = [&]
+            const auto brightnessAt = [&](const Vec3& point)
             {
                 const auto image =
-                    view.imageOf(place, place + Vec3 {0.f, 3.f, 0.f}, 0.4f, north);
+                    view.imageOf(point, point + Vec3 {0.f, 3.f, 0.f}, 0.4f, north);
                 const auto pixel = image.at(viewMiddle, viewMiddle);
                 return pixel.r + pixel.g + pixel.b;
             };
 
-            const auto open = brightness();
-            view.setTiles({{{.shape = StreetObjectShape::CompactorBin}}});
-            check(brightness() < 0.7f * open);
+            const auto secondFoot = Vec3 {8.f, 0.f, 0.f};
+            const auto betweenThem = place + 0.5f * secondFoot;
+            const auto open = brightnessAt(place);
+
+            view.setTiles(
+                {{{.shape = StreetObjectShape::CompactorBin},
+                  {.shape = StreetObjectShape::CompactorBin, .foot = secondFoot}}});
+            check(brightnessAt(place) < 0.7f * open);
+            check(brightnessAt(place + secondFoot) < 0.7f * open);
+            check(brightnessAt(betweenThem) > 0.9f * open);
         });
 } // namespace StreetObjectRendererTests

@@ -80,7 +80,14 @@ auto tCreditsSources = test("Credits/nameEverySource") = []
                         "Greg Zaal",
                         "Jarod Guest",
                         "Poly Haven",
-                        "David Hoskins"})
+                        "Rob Tuytel",
+                        "Dario Barresi",
+                        "Charlotte Baglioni",
+                        "Jenelle van Heerden",
+                        "Sergej Majboroda",
+                        "Jan Burghardt",
+                        "David Hoskins",
+                        "libwebp"})
         check(contains(text, source), source);
 };
 
@@ -107,6 +114,19 @@ auto tCreditsNotices = test("Credits/containBlendisNoticesWithoutMarkdown") = []
 
     for (auto* mark: {"**", "](", "`", "# "})
         check(!contains(text, mark), mark);
+};
+
+auto tCreditsWebP = test("Credits/containLibwebpsLicenceAndPatentGrant") = []
+{
+    auto text = textOf(Credits::getWebPNotice());
+
+    check(contains(textOf(Credits::getCredits()), text));
+
+    for (auto* part: {"Copyright (c) 2010, Google Inc.",
+                      "Redistributions in binary form must reproduce",
+                      "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS",
+                      "Additional IP Rights Grant (Patents)"})
+        check(contains(text, part), part);
 };
 
 auto tCreditsDataFiles = test("Credits/listTheSourcesOfTheEmbeddedFilesOnly") = []

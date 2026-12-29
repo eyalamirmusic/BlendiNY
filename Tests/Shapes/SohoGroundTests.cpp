@@ -224,6 +224,7 @@ auto tLayers = test("SohoGround/hasRoadAndPavementLayersOnTileKeys") = []
         for (auto& layer: tile.ground)
         {
             check(layer.surface == roadSurface || layer.surface == pavementSurface);
+            check(layer.isSohoStone == (layer.surface == pavementSurface));
 
             for (auto& point: layer.points)
             {
@@ -303,6 +304,37 @@ auto tFormula = test("SohoGround/surfacesMatchTheOriginalsFormula") = []
     check(numWrong == 0);
     check(numRoad > 5000);
     check(numPavement > 15000);
+};
+
+auto tCobbles = test("SohoGround/cobblesLieBetweenTheCrossingsOfThreeStreets") = []
+{
+    auto cobbledArea = 0.0;
+    auto areaOfThreeRoads = 0.0;
+
+    for (auto& tile: SohoSurfaces {}.tiles)
+        for (auto& layer: tile.ground)
+        {
+            if (!layer.isCobbled)
+                continue;
+
+            check(layer.surface == roadSurface);
+            auto alone = World::Tile {};
+            alone.key = tile.key;
+            alone.ground.add(layer);
+
+            for (auto& triangle: trianglesOf(alone))
+            {
+                cobbledArea += areaInside(triangle, district);
+
+                for (auto centre: {-75.0, 0.0, 75.0})
+                    areaOfThreeRoads += areaInside(
+                        triangle, {centre - 4.36, centre + 4.36, -309.3, 129.3});
+            }
+        }
+
+    constexpr auto lengthBetweenCrossings = 149.6 + 151.6 + 112.6;
+    check(std::abs(cobbledArea - 3 * 8.72 * lengthBetweenCrossings) < 0.1);
+    check(std::abs(cobbledArea - areaOfThreeRoads) < 0.01);
 };
 
 auto tKerbs = test("SohoGround/everyKerbFacesARoad") = []

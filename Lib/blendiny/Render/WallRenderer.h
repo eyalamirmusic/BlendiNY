@@ -29,6 +29,13 @@ public:
     // set, nothing is in shadow.
     void setShadow(ShadowCaster& caster) { shader.shadow.set(caster); }
 
+    // Of the next draw(). They must outlive every later one. Until set, all bricks and
+    // joints are generated.
+    void setWallScans(const WallScanTextures& textures)
+    {
+        shader.material.scans.show(textures);
+    }
+
     // Of the last draw().
     const DrawCounts& lastDrawn() const { return drawn; }
 

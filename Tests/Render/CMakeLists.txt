@@ -6,13 +6,21 @@ nano_add_executable(RenderTests
             CarRendererTests.cpp
             CarShadowTests.cpp
             CarShapesTests.cpp
+            CityCastingsTests.cpp
             CloseTreesTests.cpp
+            CobblesReference.cpp
+            CobblesTests.cpp
             ColourResponseReference.cpp
             ColourResponseTests.cpp
             ContactShadeTests.cpp
+            CoverPlatesTests.cpp
+            CoverRendererTests.cpp
             FacadeTests.cpp
             GlassTests.cpp
+            GroundNoiseReference.cpp
             GroundPatternsTests.cpp
+            GroundScansTests.cpp
+            GroundTexturesTests.cpp
             HorizonFadeTests.cpp
             LightTests.cpp
             MeshRendererTests.cpp
@@ -20,7 +28,11 @@ nano_add_executable(RenderTests
             MetalShaderTests.cpp
             PeopleRendererTests.cpp
             PersonBodyTests.cpp
+            RoadCoverReference.cpp
+            RoadCoversTests.cpp
             RoadPaintRendererTests.cpp
+            RoadWearReference.cpp
+            RoadWearTests.cpp
             RodRendererTests.cpp
             RoofDetailRendererTests.cpp
             SceneSurfaceTests.cpp
@@ -28,18 +40,26 @@ nano_add_executable(RenderTests
             ScreenRendererTests.cpp
             ShadowCasterTests.cpp
             ShadowReceivingTests.cpp
+            SidewalkReference.cpp
+            SidewalkStainsTests.cpp
             SignalRendererTests.cpp
             SignalShapesTests.cpp
             SkyDomeTests.cpp
             SkyExposureReference.cpp
             SkyExposureTests.cpp
+            SohoStoneReference.cpp
+            SohoStoneTests.cpp
             StreetObjectRendererTests.cpp
             StreetObjectShapesTests.cpp
             SunHighlightTests.cpp
             TreeRendererTests.cpp
             TreeShadowTests.cpp
+            WallFieldTests.cpp
+            WallMaterialTests.cpp
             WallRendererTests.cpp
+            WallScansTests.cpp
             WaterRendererTests.cpp
+            WebPTests.cpp
         TARGETS blendiny-render eacp-test-support
         PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED: no GPU")
 

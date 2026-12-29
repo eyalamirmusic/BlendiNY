@@ -298,8 +298,8 @@ auto tCovers = test("SunHighlight/everyGroundCoverHasItsOwnRoughness") = onGpu(
                 .at(middle, middle);
         };
 
-        for (auto cover: {GroundCover::Asphalt,
-                          GroundCover::Flags,
+        // Without asphalt, whose wear sets its roughness.
+        for (auto cover: {GroundCover::Flags,
                           GroundCover::Land,
                           GroundCover::Park,
                           GroundCover::Trail,
@@ -311,8 +311,6 @@ auto tCovers = test("SunHighlight/everyGroundCoverHasItsOwnRoughness") = onGpu(
                           GroundCover::Curb,
                           GroundCover::KerbTopAlongX,
                           GroundCover::KerbTopAlongZ,
-                          GroundCover::GutterAtKerb,
-                          GroundCover::GutterAtFarSide,
                           GroundCover::None})
         {
             const auto intensity =

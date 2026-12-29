@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CityCovers.h"
+#include "LaneGuides.h"
 #include "SportsGrounds.h"
 
 #include <blendiny/Bridges/Bridge.h>
@@ -10,6 +12,7 @@
 #include <blendiny/Render/ScreenMesh.h>
 #include <blendiny/Render/WallMesh.h>
 #include <blendiny/Shapes/BuildingLook.h>
+#include <blendiny/Shapes/SohoSlabs.h>
 #include <blendiny/Shapes/TreeShapes.h>
 #include <blendiny/Shapes/WallRecords.h>
 #include <blendiny/World/RoofColours.h>
@@ -42,6 +45,9 @@ struct CityTile
 {
     World::Tile archived;
     eacp::Vector<World::GroundLayer> sohoGround;
+
+    // Those with their middle in the tile.
+    eacp::Vector<Shapes::SohoSlab> sohoSlabs;
     eacp::Vector<SohoBuilding> sohoBuildings;
 };
 
@@ -95,6 +101,12 @@ struct BuiltTile
     TileMeshes meshes;
     Render::RoadPaintMesh roadPaint;
     SportsGrounds sportsGrounds;
+
+    // Without those of SoHo's cobbled core.
+    eacp::Vector<LaneGuide> laneGuides;
+
+    // From cityCoversOf().
+    eacp::Vector<Render::CutCell> covers;
 };
 
 // One mesh per piece of the bridge, in the same order.

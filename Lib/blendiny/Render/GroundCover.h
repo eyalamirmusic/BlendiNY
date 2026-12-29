@@ -30,6 +30,23 @@ enum class GroundCover : std::uint8_t
     GutterAtKerb = 100,
     GutterAtFarSide = 200,
 
+    // The upright side of a stone at SoHo's kerbs, which addSohoKerbFace() makes.
+    // Coloured with the tint of its stone.
+    SohoKerbFace = 244,
+
+    // SoHo's sidewalks, where sohoStoneOver() says. Coloured with their tint, which is
+    // far paler than the stone it gives. SohoStone has no joints and lies under the
+    // slabs of the other four, which addSohoSlab() makes.
+    SohoStone = 245,
+    SohoGranite = 246,
+    SohoBluestone = 247,
+    SohoCement = 248,
+    SohoKerbStone = 249,
+
+    // The granite road of SoHo, where Cobbles says. Coloured with its average, which
+    // shows until the textures are there.
+    Cobbles = 250,
+
     // No ground: shiny metal of the vertex's colour, as on a landmark's crown. It
     // mirrors the open sky, so it is not for the streets.
     Metal = 254,

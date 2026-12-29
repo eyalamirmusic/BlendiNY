@@ -46,6 +46,20 @@ public:
     // set, nothing is in shadow.
     void setShadow(ShadowCaster& caster);
 
+    // Of the next draw(). They must outlive every later one. Until set, cobbles are
+    // an even grey, and asphalt and concrete have no grain.
+    void setGroundTextures(const GroundTextures& textures)
+    {
+        shader.ground.show(textures);
+        shader.cobbles.show(textures);
+    }
+
+    // Likewise. Until set, all asphalt is of middling age and has no tyre tracks.
+    void setRoadWear(const RoadWearTextures& textures)
+    {
+        shader.ground.show(textures);
+    }
+
     // Of the last draw().
     const DrawCounts& lastDrawn() const { return drawn; }
 

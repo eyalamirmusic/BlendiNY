@@ -96,9 +96,39 @@ constexpr Source sources[] = {
      "Poly Haven under CC0 1.0. "
      "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky"},
 
+    {"Cobblestone Square",
+     "Scans of cobbles by Rob Tuytel, from Poly Haven under CC0 1.0. "
+     "https://polyhaven.com/a/cobblestone_square"},
+
+    {"Gravel Concrete",
+     "A scan of concrete by Dario Barresi and Charlotte Baglioni, from Poly Haven "
+     "under CC0 1.0. https://polyhaven.com/a/gravel_concrete"},
+
+    {"Asphalt 04",
+     "Scans of asphalt by Jenelle van Heerden and Sergej Majboroda, from Poly Haven "
+     "under CC0 1.0. https://polyhaven.com/a/asphalt_04"},
+
+    {"Grass Ground",
+     "Scans of grass by Charlotte Baglioni, from Poly Haven under CC0 1.0. "
+     "https://polyhaven.com/a/grass_ground"},
+
+    {"Brick Wall 006",
+     "The relief of a brick wall, from scans by Jan Burghardt, from Poly Haven under "
+     "CC0 1.0. https://polyhaven.com/a/brick_wall_006"},
+
+    {"Red Brick, Sandstone Blocks 08 and Concrete Floor 02",
+     "The relief of brick, stone and concrete walls, from scans by Rob Tuytel, from "
+     "Poly Haven under CC0 1.0. https://polyhaven.com/a/red_brick "
+     "https://polyhaven.com/a/sandstone_blocks_08 "
+     "https://polyhaven.com/a/concrete_floor_02"},
+
     {"Hash without Sine",
      "Noise in the shaders, by David Hoskins, under the MIT License. "
      "https://www.shadertoy.com/view/4djSRW"},
+
+    {"libwebp",
+     "Reads the WebP pictures, by Google, under the BSD 3-Clause License. "
+     "https://chromium.googlesource.com/webm/libwebp"},
 };
 } // namespace
 
@@ -124,6 +154,9 @@ Paragraphs getCredits()
 
     credits.add({ParagraphKind::Heading, "Hash without Sine"});
     credits.addFrom(getNoiseNotice());
+
+    credits.add({ParagraphKind::Heading, "libwebp"});
+    credits.addFrom(getWebPNotice());
 
     credits.add({ParagraphKind::Heading, "Sources of each embedded data file"});
     credits.addFrom(getDataFileSources());

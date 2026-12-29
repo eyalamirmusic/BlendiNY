@@ -92,6 +92,7 @@ private:
 
     StreetObjectRenderer(int sampleCount, const StreetObjectShapes& shapes);
 
+    // Call after setPipeline(), from which Direct3D takes the strides.
     bool bindBuffers(eacp::GPU::RenderPass& pass) const;
 
     void drawShape(eacp::GPU::RenderPass& pass,

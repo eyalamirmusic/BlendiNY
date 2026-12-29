@@ -3,7 +3,7 @@
 
 #include "RoadPaintSymbols.h"
 
-#include <eacp/Core/Maths/Vec.h>
+#include "StrokeLetters.h"
 
 #include <algorithm>
 #include <cmath>
@@ -130,66 +130,6 @@ void drawChevrons(SymbolCanvas& canvas)
         canvas.addLine(
             {{38.f, 52.f + lower}, {128.f, 24.f + lower}, {218.f, 52.f + lower}},
             width);
-}
-
-// Strokes in a unit square, y down.
-eacp::Vector<eacp::Vector<Vec2>> strokesOf(char letter)
-{
-    switch (letter)
-    {
-        case 'B':
-            return {{{0.f, 0.5f},
-                     {0.f, 0.f},
-                     {0.7f, 0.f},
-                     {1.f, 0.12f},
-                     {1.f, 0.38f},
-                     {0.7f, 0.5f},
-                     {0.f, 0.5f},
-                     {0.f, 1.f},
-                     {0.7f, 1.f},
-                     {1.f, 0.88f},
-                     {1.f, 0.62f},
-                     {0.7f, 0.5f}}};
-        case 'U':
-            return {{{0.f, 0.f},
-                     {0.f, 0.85f},
-                     {0.3f, 1.f},
-                     {0.7f, 1.f},
-                     {1.f, 0.85f},
-                     {1.f, 0.f}}};
-        case 'S':
-            return {{{1.f, 0.2f},
-                     {0.7f, 0.f},
-                     {0.3f, 0.f},
-                     {0.f, 0.15f},
-                     {0.f, 0.35f},
-                     {0.3f, 0.5f},
-                     {0.7f, 0.5f},
-                     {1.f, 0.65f},
-                     {1.f, 0.85f},
-                     {0.7f, 1.f},
-                     {0.3f, 1.f},
-                     {0.f, 0.8f}}};
-        case 'O':
-            return {{{0.3f, 0.f},
-                     {0.7f, 0.f},
-                     {1.f, 0.15f},
-                     {1.f, 0.85f},
-                     {0.7f, 1.f},
-                     {0.3f, 1.f},
-                     {0.f, 0.85f},
-                     {0.f, 0.15f},
-                     {0.3f, 0.f}}};
-        case 'N':
-            return {{{0.f, 1.f}, {0.f, 0.f}, {1.f, 1.f}, {1.f, 0.f}}};
-        case 'L':
-            return {{{0.f, 0.f}, {0.f, 1.f}, {1.f, 1.f}}};
-        case 'Y':
-            return {{{0.f, 0.f}, {0.5f, 0.5f}, {1.f, 0.f}},
-                    {{0.5f, 0.5f}, {0.5f, 1.f}}};
-        default:
-            return {};
-    }
 }
 
 void drawWord(SymbolCanvas& canvas, std::string_view word, float top)

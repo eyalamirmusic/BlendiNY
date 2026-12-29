@@ -10,9 +10,11 @@ target_link_libraries(blendiny-city PUBLIC
         blendiny-shapes)
 
 target_sources(blendiny-city PRIVATE
+        CityCovers.cpp
         CityMeshes.cpp
         CityTrees.cpp
         FarLandMeshes.cpp
+        LaneGuides.cpp
         MastArms.cpp
         ParkedCars.cpp
         ParkedLooks.cpp
@@ -22,6 +24,7 @@ target_sources(blendiny-city PRIVATE
         SolidPosts.cpp
         SportsGrounds.cpp
         StonePiers.cpp
+        StreetCovers.cpp
         StreetFurniture.cpp
         TrafficSignals.cpp)
 

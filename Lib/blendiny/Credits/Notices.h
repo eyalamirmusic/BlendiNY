@@ -17,4 +17,7 @@ Paragraphs getDataFileSources();
 
 // The MIT notice of the noise that the shaders ported from Blendi's use.
 Paragraphs getNoiseNotice();
+
+// The BSD notice and the patent grant of libwebp, whose decoder the app contains.
+Paragraphs getWebPNotice();
 } // namespace blendiny::Credits

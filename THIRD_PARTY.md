@@ -28,6 +28,39 @@ except for `data/city.json`, `city/style.base64`, `city/water-tanks.base36` and
   by Greg Zaal, with sky edits by Jarod Guest, from Poly Haven under
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Blendi took the
   upper half of the 2K HDR image and encoded the logarithm of its radiance.
+- `data/greene-street-pave.jpg`, `data/greene-street-normal.jpg` and
+  `data/greene-street-aoh.jpg`: the colours, the normals, and the ambient occlusion,
+  roughness and height of cobbles, from the scan
+  [Cobblestone Square](https://polyhaven.com/a/cobblestone_square) by Rob Tuytel,
+  from Poly Haven under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Blendi used
+  1024 x 1024 JPEGs and put the height into the blue channel of the third.
+- `data/greene-street-slab.jpg`: the colours of concrete, from the scan
+  [Gravel Concrete](https://polyhaven.com/a/gravel_concrete) by Dario Barresi
+  (processing) and Charlotte Baglioni (photography), from Poly Haven under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- `data/wall-clinker.webp`, `data/wall-common.webp`, `data/wall-ashlar.webp` and
+  `data/wall-mineral.webp`: the relief, normals and stains of walls, the first two
+  with a mask of the joints in alpha. They are derived from the colours, normals and
+  ambient occlusion of these scans, from Poly Haven under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/):
+  - [Brick Wall 006](https://polyhaven.com/a/brick_wall_006) by Jan Burghardt, for
+    `wall-clinker.webp`.
+  - [Red Brick](https://polyhaven.com/a/red_brick) by Rob Tuytel, for
+    `wall-common.webp`.
+  - [Sandstone Blocks 08](https://polyhaven.com/a/sandstone_blocks_08) by Rob
+    Tuytel, for `wall-ashlar.webp`.
+  - [Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) by Rob Tuytel,
+    for `wall-mineral.webp`.
+- `data/city-pave-asphalt-diff.webp` and `data/city-pave-asphalt-nor_gl.webp`: the
+  colours and normals of the scan [Asphalt 04](https://polyhaven.com/a/asphalt_04)
+  by Jenelle van Heerden (processing) and Sergej Majboroda (photography), from Poly
+  Haven under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Blendi
+  converted them to WebP and halved the normals to 512 x 512.
+- `data/city-pave-grass-diff.webp` and `data/city-pave-grass-nor_gl.webp`: the same
+  of the scan [Grass Ground](https://polyhaven.com/a/grass_ground) by Charlotte
+  Baglioni, from Poly Haven under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 - `data/airmap.bin` and `data/radiance.bin`: ground and roof heights, and sunlight
   reflected by walls, both estimated by Blendi on a grid. Blendi's notices list these
   sources:
@@ -42,6 +75,14 @@ except for `data/city.json`, `city/style.base64`, `city/water-tanks.base36` and
     Planning) and the
     [Individual Landmark and Historic District Building Database](https://data.cityofnewyork.us/d/gpmc-yuvp)
     (NYC Landmarks Preservation Commission), from NYC Open Data.
+- `data/wearing.bin`: how old and worn the asphalt is every 10 m, which Blendi
+  estimated from New York City's
+  [Street Pavement Ratings](https://data.cityofnewyork.us/d/6yyb-pb25) and
+  [In-house Street Resurfacing Projects](https://data.cityofnewyork.us/d/ffaf-8mrv)
+  (both NYC Department of Transportation) and
+  [Street Centerline](https://data.cityofnewyork.us/d/inkn-q76z) (NYC Office of
+  Technology and Innovation), from NYC Open Data. Blendi's review note asks to keep
+  the Department of Transportation's notices.
 - `data/city.json` and `data/soho.json`: the shoreline, street names and SoHo
   buildings, mostly from New York City open data. `city.json` is embedded in
   reduced form: the build removes its `places` member and reformats the rest,
@@ -201,11 +242,21 @@ Code ported from it is under that licence and notice:
   reflections in `CarShader.cpp` are from `parts/cars.js`.
 - `Lib/blendiny/Render/CarBodywork.cpp`, `PassengerCarBody.cpp` and `TruckBody.cpp`,
   from `parts/cars.js`.
+- `Lib/blendiny/Render/Cobbles.cpp` and `SohoStone.cpp`, and
+  `Tests/Render/CobblesReference.cpp` and `SohoStoneReference.cpp`, from
+  `parts/street.js`.
 - `Lib/blendiny/Render/Cornice.cpp`, `Facade.cpp`, `Glass.cpp`, `Trim.cpp`,
-  `Window.cpp` and `WallShader.cpp`, from `city/walls.js`. The glass of One World
+  `Window.cpp`, `WallField.cpp`, `WallMaterial.cpp`, `WallScans.cpp` and
+  `WallShader.cpp`, and `Tests/Render/WallMaterialTests.cpp` and
+  `WallScansTests.cpp`, from `city/walls.js`. The glass of One World
   Trade Center in `Glass.cpp` is from `districts/oneworld.js`.
-- `Lib/blendiny/Render/GroundNoise.cpp` and `GroundPatterns.cpp`, from
-  `city/pavement.js`.
+- `Lib/blendiny/Render/CoverPlates.cpp` and `CoverShader.cpp`, from `parts/street.js`.
+- `Lib/blendiny/Render/CityCastings.cpp`, `CutCells.cpp`, `GroundNoise.cpp`,
+  `GroundNoiseTaps.cpp`, `GroundPatterns.cpp`, `GroundScans.cpp`, `RoadCovers.cpp`,
+  `RoadCut.cpp`, `RoadWear.cpp`, `RoadWearMap.cpp` and `SidewalkStains.cpp`,
+  `Lib/blendiny/City/CityCovers.cpp` and `LaneGuides.cpp`,
+  `Lib/blendiny/World/PavementSurvey.cpp`, and `Tests/Render/RoadCoverReference.cpp`,
+  `RoadWearReference.cpp` and `SidewalkReference.cpp`, from `city/pavement.js`.
 - `Lib/blendiny/Render/BouncedLight.cpp`, `ColourResponse.cpp`, `ContactShade.cpp`,
   `ContactShader.cpp`, `LensCurves.cpp`, `LensShader.cpp`, `LightMeter.cpp`,
   `SceneSurface.cpp` and `SkyExposure.cpp`, and
@@ -240,6 +291,8 @@ Code ported from it is under that licence and notice:
 - `Lib/blendiny/Shapes/SohoBuildings.cpp`, from `city/world.js` and
   `city/geometry.js`.
 - `Lib/blendiny/Shapes/SohoGround.cpp`, whose street rule is from `walk.js`.
+- `Lib/blendiny/Shapes/SohoBlocks.cpp` and `SohoCovers.cpp`, from `parts/street.js`.
+- `Lib/blendiny/Shapes/SohoSlabs.cpp`, from `parts/street.js` and `crossing.js`.
 - `Lib/blendiny/Sound/`: `Ambience.cpp`, `Buses.cpp`, `CityEvents.cpp`,
   `ClipBank.cpp`, `ClipTools.cpp`, `Listener.cpp`, `ParkClips.cpp`,
   `RideClips.cpp`, `StreetClips.cpp`, `VehicleClips.cpp` and `WalkingSteps.cpp`,
@@ -257,6 +310,8 @@ Code ported from it is under that licence and notice:
 - `Lib/blendiny/World/BakedMap.cpp`, whose headers are from `main.js`.
 - `Lib/blendiny/World/CurbFleet.cpp`, from `city/parking.js`.
 - `Lib/blendiny/World/SkyPhoto.cpp`, from `city/daylight.js`.
+- `Lib/blendiny/World/Soho.cpp`, whose cobbled Wooster Street is from
+  `parts/street.js`.
 - `Lib/blendiny/World/SohoLanes.cpp`, from `districts/sohoTraffic.js`, with its lane
   positions. That file says they come from New York City's street centre lines
   (CSCL), the 2024 orthoimagery and MTA stops.
@@ -303,3 +358,10 @@ there have unknown or unconfirmed terms.
 `CMake/CPM.cmake` under the MIT License, whose notice is in the file. eacp,
 MakeASound and EACPModels are fetched at configure time, with what they depend
 on, and carry their own licences.
+
+[libwebp](https://chromium.googlesource.com/webm/libwebp) 1.6.0 is fetched at
+configure time too, and built binaries contain its decoder. It is Copyright (c) 2010
+Google Inc., under the BSD 3-Clause License, with an additional patent grant that
+ends for anyone who starts patent litigation over it. Its `COPYING` and `PATENTS`
+have the texts. Binaries must reproduce the licence, so the app's credits show both,
+from `Lib/blendiny/Credits/WebPNotice.cpp`.

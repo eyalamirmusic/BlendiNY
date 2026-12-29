@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <map>
 
 namespace blendiny::Shapes
@@ -30,6 +31,7 @@ struct Band
     int start = 0;
     int end = 0;
     bool isRoad = false;
+    bool isCobbled = false;
 };
 
 using Bands = eacp::Vector<Band>;
@@ -40,7 +42,7 @@ void addSplitByTile(Bands& bands, Band band)
     {
         auto tileEnd = (tileIndexAt(band.start) + 1) * tileCentimetres;
         auto end = std::min(band.end, tileEnd);
-        bands.add({band.start, end, band.isRoad});
+        bands.add({band.start, end, band.isRoad, band.isCobbled});
         band.start = end;
     }
 }
@@ -64,7 +66,7 @@ Bands bandsAcross(const eacp::Vector<World::SohoStreet>& streets,
         auto roadEnd = toCentimetres(street.centre + halfRoad);
 
         addSplitByTile(bands, {position, roadStart, false});
-        addSplitByTile(bands, {roadStart, roadEnd, true});
+        addSplitByTile(bands, {roadStart, roadEnd, true, street.isCobbled});
         position = roadEnd;
     }
 
@@ -78,14 +80,24 @@ bool isRoadAt(const Bands& bands, int index)
     return index >= 0 && index < bands.size() && bands[index].isRoad;
 }
 
-World::GroundLayer& layerFor(World::Tile& tile, int surface)
+bool isBetweenRoads(const Bands& bands, int index)
+{
+    auto band = bands.begin() + index;
+    return !band->isRoad
+           && std::any_of(bands.begin(), band, std::mem_fn(&Band::isRoad))
+           && std::any_of(band, bands.end(), std::mem_fn(&Band::isRoad));
+}
+
+World::GroundLayer& layerFor(World::Tile& tile, int surface, bool isCobbled)
 {
     for (auto& layer: tile.ground)
-        if (layer.surface == surface)
+        if (layer.surface == surface && layer.isCobbled == isCobbled)
             return layer;
 
     auto layer = World::GroundLayer {};
     layer.surface = surface;
+    layer.isCobbled = isCobbled;
+    layer.isSohoStone = surface == pavementSurface;
     tile.ground.add(layer);
     return tile.ground[tile.ground.size() - 1];
 }
@@ -177,7 +189,11 @@ eacp::Vector<World::Tile> sohoGround(const World::Soho& soho)
             auto& tile = tiles[key];
             tile.key = key;
 
-            auto& layer = layerFor(tile, isRoad ? roadSurface : pavementSurface);
+            auto isCobbled =
+                (columns[column].isCobbled && isBetweenRoads(rows, row))
+                || (rows[row].isCobbled && isBetweenRoads(columns, column));
+            auto& layer =
+                layerFor(tile, isRoad ? roadSurface : pavementSurface, isCobbled);
             auto corners = addRectangle(layer, key, columns[column], rows[row]);
 
             if (!isRoad)

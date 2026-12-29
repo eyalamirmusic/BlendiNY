@@ -27,6 +27,7 @@ endif ()
 find_package(MakeASound REQUIRED)
 find_package(EACPModels REQUIRED)
 find_package(BlendiManhattan REQUIRED)
+find_package(libwebp REQUIRED)
 
 add_subdirectory(Lib)
 
